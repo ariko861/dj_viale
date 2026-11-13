@@ -355,6 +355,10 @@ class SejourActionsTests(TestCase):
         resp = self.client.get(self.url('edit_dates'))
         self.assertContains(resp, self.arrival.isoformat())
 
+    def test_dialog_poste_en_https_derriere_le_proxy(self):
+        resp = self.client.get(self.url('add_break'), headers={'X-Forwarded-Proto': 'https'})
+        self.assertContains(resp, 'hx-post="https://')
+
     def test_modifier_les_dates(self):
         resp = self.post('edit_dates', arrival_date=self.arrival.isoformat(), departure_date='')
         self.assertIn('HX-Redirect', resp.headers)

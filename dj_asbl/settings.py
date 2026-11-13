@@ -33,6 +33,9 @@ DEBUG = env.bool('DEBUG', default=True)
 
 ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS', default=['*'])
 CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
+# Derrière le reverse proxy HTTPS : sans ça, ``build_absolute_uri()`` renvoie du http://
+# et htmx refuse les dialogs Unfold (``htmx:invalidPath``, origine différente).
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Application definition
 
