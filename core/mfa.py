@@ -1,0 +1,95 @@
+"""Double authentification (allauth) obligatoire pour l'équipe (``is_staff``).
+
+Une session staff n'est acceptée que si allauth y a consigné un second facteur
+(méthode ``mfa``). Sinon :
+
+- le staff qui a déjà un authentificateur s'est connecté sans lui (formulaire des
+  visiteurs, session antérieure au MFA…) : il est déconnecté et renvoyé à la connexion ;
+- le staff qui n'en a pas encore est renvoyé vers la configuration du MFA.
+"""
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import logout
+from django.contrib.auth.views import redirect_to_login
+from django.dispatch import receiver
+from django.shortcuts import redirect
+
+from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.authentication import get_authentication_records
+# Interne à allauth, mais seul moyen de consigner un second facteur prouvé hors de ses vues.
+from allauth.account.internal.flows.login import record_authentication
+from allauth.mfa.models import Authenticator
+from allauth.mfa.signals import authenticator_added
+from allauth.mfa.utils import is_mfa_enabled
+from hijack.signals import hijack_ended
+
+# Pages accessibles à un staff qui n'a pas encore configuré le MFA.
+URLS_CONFIGURATION_MFA = {
+    'mfa_index',
+    'mfa_activate_totp',
+    'mfa_add_webauthn',
+    'mfa_reauthenticate',
+    'account_reauthenticate',
+    'account_logout',
+    'logout',
+}
+
+# Types d'authentificateur dont l'ajout prouve la possession du facteur (code saisi, clé utilisée).
+TYPES_PROUVES = {Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN}
+
+
+def session_avec_mfa(request):
+    return any(r.get('method') == 'mfa' for r in get_authentication_records(request, request.user))
+
+
+class MfaStaffMiddleware:
+    """Impose le MFA aux utilisateurs ``is_staff``. À placer après ``HijackUserMiddleware``."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = request.user
+        if not settings.MFA_STAFF_OBLIGATOIRE or not (user.is_authenticated and user.is_staff):
+            return None
+        # L'identité empruntée n'a pas d'historique d'authentification : le superuser
+        # qui l'emprunte est, lui, passé par ce middleware.
+        if getattr(user, 'is_hijacked', False) or session_avec_mfa(request):
+            return None
+        if is_mfa_enabled(user):
+            logout(request)
+            return redirect_to_login(request.get_full_path())
+        if request.resolver_match.url_name in URLS_CONFIGURATION_MFA:
+            return None
+        messages.warning(
+            request,
+            "La double authentification est obligatoire pour l'équipe : "
+            "configurez une application d'authentification ou une clé d'accès.",
+        )
+        return redirect('mfa_index')
+
+
+@receiver(authenticator_added)
+def consigner_mfa_a_l_activation(sender, request, user, authenticator, **kwargs):
+    """Activer un TOTP ou une clé d'accès prouve le facteur : la session reste ouverte."""
+    if authenticator.type in TYPES_PROUVES:
+        record_authentication(request, user, 'mfa', id=authenticator.pk, type=authenticator.type)
+
+
+@receiver(hijack_ended)
+def consigner_mfa_au_retour_de_hijack(sender, hijacker, request, **kwargs):
+    """``login()`` vide la session en rendant l'identité : on rétablit le MFA du superuser,
+    qui y était passé pour lancer le hijack."""
+    if hijacker.is_staff:
+        record_authentication(request, hijacker, 'mfa', hijack=True)
+
+
+class AccountAdapter(DefaultAccountAdapter):
+    """Pas d'inscription via allauth : les comptes sont créés dans l'admin
+    (ou par le formulaire des visiteurs de viale_manager)."""
+
+    def is_open_for_signup(self, request):
+        return False

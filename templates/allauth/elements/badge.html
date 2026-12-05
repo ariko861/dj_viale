@@ -1,0 +1,2 @@
+{% load allauth %}
+<span {% if attrs.title %}title="{{ attrs.title }}"{% endif %} class="bg-base-100 font-semibold px-2 py-1 rounded-full text-xs dark:bg-base-800">{% slot %}{% endslot %}</span>

@@ -75,6 +75,10 @@ Three post-save signals with significant side effects:
 2. `creer_membres_reunion` — creates `MembreReunion` rows when a `Reunion` is created
 3. `set_etat_procuration` — updates mandant's attendance state when a `Procuration` is created
 
+### Authentification et MFA (`core/mfa.py`)
+
+Connexion via **django-allauth** (`/auth/`) ; les pages de connexion des deux sites d'admin y renvoient. Le MFA (TOTP, passkeys, codes de secours) est obligatoire pour les `is_staff` : `MfaStaffMiddleware` renvoie vers `/auth/2fa/` un staff sans authentificateur, et déconnecte une session staff ouverte sans second facteur. Réglage `MFA_STAFF_OBLIGATOIRE`, désactivé par le runner de tests (`core/test_runner.py`). Les templates allauth sont habillés Unfold dans `templates/allauth/`.
+
 ### Views (`core/views.py`)
 
 - `GET /reunions/<pk>/ical/` — downloads `.ics` calendar file for a meeting

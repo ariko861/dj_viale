@@ -1,0 +1,20 @@
+{% load allauth %}
+<div class="{% if attrs.errors %}errors {% endif %}flex flex-col group mb-4">
+    {% if attrs.type == "checkbox" or attrs.type == "radio" %}
+        <div class="flex flex-row gap-2 items-center">
+            <input type="{{ attrs.type }}" {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.checked %}checked{% endif %} {% if attrs.required %}required{% endif %}>
+            <label for="{{ attrs.id }}" class="font-semibold text-font-important-light dark:text-font-important-dark">{% slot label %}{% endslot %}</label>
+        </div>
+    {% else %}
+        <label for="{{ attrs.id }}" class="block font-semibold mb-2 text-font-important-light text-sm dark:text-font-important-dark">{% slot label %}{% endslot %}</label>
+        {% if attrs.type == "textarea" %}
+            <textarea {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.rows %}rows="{{ attrs.rows }}"{% endif %} {% if attrs.readonly %}readonly{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.required %}required{% endif %} style="font-family: monospace" class="border border-base-200 bg-white font-medium rounded-default shadow-xs px-3 py-2 w-full dark:bg-base-900 dark:border-base-700">{% slot value %}{% endslot %}</textarea>
+        {% else %}
+            <input type="{{ attrs.type }}" {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.value is not None %}value="{{ attrs.value }}"{% endif %} {% if attrs.placeholder %}placeholder="{{ attrs.placeholder }}"{% endif %} {% if attrs.autocomplete %}autocomplete="{{ attrs.autocomplete }}"{% endif %} {% if attrs.readonly %}readonly{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.required %}required{% endif %} class="border border-base-200 bg-white font-medium rounded-default shadow-xs px-3 py-2 w-full dark:bg-base-900 dark:border-base-700 disabled:!bg-base-50 dark:disabled:!bg-base-800">
+        {% endif %}
+    {% endif %}
+    {{ attrs.errors }}
+    {% if slots.help_text %}
+        <div class="leading-relaxed mt-2 text-xs text-font-subtle-light dark:text-font-subtle-dark">{% slot help_text %}{% endslot %}</div>
+    {% endif %}
+</div>

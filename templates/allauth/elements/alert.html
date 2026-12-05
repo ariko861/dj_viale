@@ -1,0 +1,2 @@
+{% load allauth unfold %}{% capture as message silent %}{% slot message %}{% endslot %}{% endcapture %}
+{% include "unfold/helpers/messages/warning.html" with message=message %}

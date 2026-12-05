@@ -1,4 +1,5 @@
 import io
+from unittest import mock
 
 from django.test import RequestFactory, TestCase, override_settings
 
@@ -201,7 +202,7 @@ class AccesTests(TestCase):
     def test_ical_et_document_genere(self):
         urls = [f'/reunions/{self.reunion.pk}/ical/', f'/reunions/{self.reunion.pk}/documents/1/']
         for url in urls:
-            self.assertRedirects(self.client.get(url), f'/admin/login/?next={url}', fetch_redirect_response=False)
+            self.assertRedirects(self.client.get(url), f'/auth/login/?next={url}', fetch_redirect_response=False)
         self.client.force_login(self.staff)
         for url in urls:
             self.assertEqual(self.client.get(url).status_code, 403)
@@ -632,3 +633,89 @@ class NouveautesTests(TestCase):
         self.assertEqual(self.client.post(url, {'image': SimpleUploadedFile('a.png', b'x')}).status_code, 403)
         self.client.force_login(self.sans_droit)
         self.assertEqual(self.client.get(chemin).status_code, 403)
+
+
+def code_totp(secret):
+    from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value, yield_hotp_counters_from_time
+
+    return format_hotp_value(hotp_value(secret, next(yield_hotp_counters_from_time())))
+
+
+@override_settings(MFA_STAFF_OBLIGATOIRE=True, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class MfaStaffTests(TestCase):
+
+    def setUp(self):
+        self.staff = User.objects.create_user(username='equipe', password='x', is_staff=True)
+
+    def activer_totp(self, user):
+        from allauth.mfa.totp.internal.auth import TOTP, generate_totp_secret
+
+        secret = generate_totp_secret()
+        TOTP.activate(user, secret)
+        return secret
+
+    def connecter(self, username, secret=None):
+        resp = self.client.post('/auth/login/', {'login': username, 'password': 'x'})
+        if secret:
+            self.assertRedirects(resp, '/auth/2fa/authenticate/', fetch_redirect_response=False)
+            resp = self.client.post('/auth/2fa/authenticate/', {'code': code_totp(secret)})
+        return resp
+
+    def test_login_admin_renvoie_vers_allauth(self):
+        resp = self.client.get('/admin/login/?next=/admin/')
+        self.assertRedirects(resp, '/auth/login/?next=%2Fadmin%2F', fetch_redirect_response=False)
+        resp = self.client.get('/accueil/login/?next=/accueil/')
+        self.assertRedirects(resp, '/auth/login/?next=%2Faccueil%2F', fetch_redirect_response=False)
+
+    def test_staff_sans_mfa_doit_le_configurer(self):
+        self.connecter('equipe')
+        self.assertRedirects(self.client.get('/admin/'), '/auth/2fa/', fetch_redirect_response=False)
+        self.assertRedirects(self.client.get('/accueil/'), '/auth/2fa/', fetch_redirect_response=False)
+        self.assertEqual(self.client.get('/auth/2fa/').status_code, 200)
+
+        # Allauth redemande le mot de passe avant d'ajouter un facteur.
+        resp = self.client.get('/auth/2fa/totp/activate/')
+        self.assertRedirects(
+            resp, '/auth/reauthenticate/?next=%2Fauth%2F2fa%2Ftotp%2Factivate%2F', fetch_redirect_response=False,
+        )
+        self.client.post(resp['Location'], {'password': 'x'})
+
+        # Activer un TOTP garde la session ouverte, sans repasser par la connexion.
+        self.assertEqual(self.client.get('/auth/2fa/totp/activate/').status_code, 200)
+        secret = self.client.session['mfa.totp.secret']
+        # Hors transaction de test, allauth consigne l'activation (on_commit) pendant la requête.
+        with mock.patch('django.db.transaction.on_commit', lambda f, *a, **k: f()):
+            resp = self.client.post('/auth/2fa/totp/activate/', {'code': code_totp(secret)})
+        self.assertRedirects(resp, '/auth/2fa/recovery-codes/', fetch_redirect_response=False)
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+
+    def test_connexion_avec_second_facteur(self):
+        secret = self.activer_totp(self.staff)
+        self.connecter('equipe', secret)
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+
+    def test_session_sans_second_facteur_deconnectee(self):
+        # Ex. connexion par le formulaire des visiteurs, ou session antérieure au MFA.
+        self.activer_totp(self.staff)
+        self.client.force_login(self.staff)
+        self.assertRedirects(self.client.get('/admin/'), '/auth/login/?next=/admin/', fetch_redirect_response=False)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_visiteur_non_concerne(self):
+        visiteur = User.objects.create_user(username='jean@example.com', password='x')
+        self.client.force_login(visiteur)
+        self.assertEqual(self.client.get('/viale/compte/').status_code, 200)
+
+    def test_hijack_garde_le_mfa_du_superuser(self):
+        admin = User.objects.create_superuser(username='admin', password='x')
+        secret = self.activer_totp(admin)
+        self.connecter('admin', secret)
+
+        self.client.post('/hijack/acquire/', {'user_pk': self.staff.pk})
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+        self.client.post('/hijack/release/', {'next': '/admin/'})
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+        self.assertEqual(int(self.client.session['_auth_user_id']), admin.pk)

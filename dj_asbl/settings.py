@@ -307,6 +307,9 @@ INSTALLED_APPS = [
     'import_export',
     'hijack',
     'hijack.contrib.admin',
+    'allauth',
+    'allauth.account',
+    'allauth.mfa',
     'core',
     'viale_manager',
 ]
@@ -319,6 +322,8 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'hijack.middleware.HijackUserMiddleware',
+    'allauth.account.middleware.AccountMiddleware',
+    'core.mfa.MfaStaffMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -337,6 +342,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'core.context_processors.nouveautes',
+                'core.context_processors.unfold_allauth',
             ],
         },
     },
@@ -345,8 +351,30 @@ TEMPLATES = [
 AUTH_USER_MODEL = 'core.User'
 
 # Redirection par défaut après connexion (et de hijack sans page de destination).
-LOGIN_URL = 'admin:login'
+# La connexion passe par allauth, pour le second facteur ; celle de l'admin y renvoie.
+LOGIN_URL = 'account_login'
 LOGIN_REDIRECT_URL = 'admin:index'
+
+AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'allauth.account.auth_backends.AuthenticationBackend',
+]
+
+# Allauth : connexion par nom d'utilisateur, sans inscription ni vérification d'email.
+ACCOUNT_ADAPTER = 'core.mfa.AccountAdapter'
+ACCOUNT_LOGIN_METHODS = {'username'}
+ACCOUNT_EMAIL_VERIFICATION = 'none'
+ACCOUNT_LOGOUT_REDIRECT_URL = 'account_login'
+
+# Double authentification : application TOTP, clés d'accès (passkeys), codes de secours.
+MFA_SUPPORTED_TYPES = ['totp', 'webauthn', 'recovery_codes']
+MFA_PASSKEY_LOGIN_ENABLED = True
+MFA_TOTP_ISSUER = 'ASBL la Viale'
+# WebAuthn exige HTTPS, sauf en développement.
+MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = DEBUG
+# Imposée aux utilisateurs is_staff (core.mfa.MfaStaffMiddleware) ; désactivée pendant les tests.
+MFA_STAFF_OBLIGATOIRE = env.bool('MFA_STAFF_OBLIGATOIRE', default=True)
+TEST_RUNNER = 'core.test_runner.TestRunner'
 
 WSGI_APPLICATION = 'dj_asbl.wsgi.application'
 

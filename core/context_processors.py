@@ -27,3 +27,14 @@ def nouveautes(request):
         return {'liste': liste, 'url_marquer_lu': reverse(f'{match.namespace}:core_nouveaute_marquer_lu')}
 
     return {'nouveautes_non_lues': non_lues}
+
+
+def unfold_allauth(request):
+    """Contexte d'Unfold (couleurs, titre…) pour les pages d'allauth (``/auth/``),
+    habillées par ``templates/allauth/layouts/base.html``."""
+    match = request.resolver_match
+    if not (match and match.route.startswith('auth/')):
+        return {}
+    from django.contrib import admin
+
+    return admin.site.each_context(request)

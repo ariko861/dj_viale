@@ -1,0 +1,36 @@
+{% extends "unfold/layouts/skeleton.html" %}
+{% comment %}
+Habillage Unfold des pages d'allauth (connexion, double authentification).
+Le contexte d'Unfold vient de core.context_processors.unfold_allauth.
+{% endcomment %}
+{% load i18n %}
+
+{% block title %}{% block head_title %}{% endblock head_title %} | {{ site_title }}{% endblock %}
+
+{% block bodyclass %}bg-base-50 login dark:bg-base-900{% endblock %}
+
+{% block extrahead %}{% block extra_head %}{% endblock extra_head %}{% endblock %}
+
+{% block base %}
+    <div id="page" class="bg-white flex min-h-screen dark:bg-base-900">
+        <div class="flex grow items-center justify-center mx-auto px-4 py-12 relative">
+            <div class="w-full {% block largeur %}sm:w-96{% endblock %}">
+                {% include "unfold/helpers/unauthenticated_title.html" with title=site_title %}
+
+                {% include "unfold/helpers/messages.html" %}
+
+                {% block content %}{% endblock content %}
+
+                {% if user.is_authenticated %}
+                    <div class="border-t border-base-200 flex flex-wrap gap-3 justify-between mt-8 pt-6 dark:border-base-800">
+                        <a href="{% url 'admin:index' %}" class="text-primary-600 dark:text-primary-500">Retour à l'administration</a>
+                        <a href="{% url 'mfa_index' %}" class="text-primary-600 dark:text-primary-500">Double authentification</a>
+                        <a href="{% url 'account_logout' %}" class="text-primary-600 dark:text-primary-500">Déconnexion</a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% block extra_body %}{% endblock extra_body %}
+{% endblock %}

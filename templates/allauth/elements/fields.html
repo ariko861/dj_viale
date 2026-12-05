@@ -1,0 +1,4 @@
+{% load unfold_allauth %}
+{% for field in attrs.form %}
+    {% include "unfold/helpers/field.html" with field=field|classes_unfold %}
+{% endfor %}
