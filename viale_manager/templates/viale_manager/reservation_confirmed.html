@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Réservation — La Viale</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  {% include "viale_manager/_styles.html" %}
 </head>
 <body class="bg-gray-100 min-h-screen text-gray-800">
-<div class="max-w-2xl mx-auto px-4 py-8">
+{% include "viale_manager/_entete.html" %}
+<main id="contenu" class="max-w-2xl mx-auto px-4 py-8">
 
   <h1 class="text-2xl font-semibold mb-1">Votre réservation</h1>
   <p class="text-gray-500 mb-6">La Viale — quartier Gallet</p>
@@ -65,6 +67,6 @@
   </div>
   {% endif %}
 
-</div>
+</main>
 </body>
 </html>

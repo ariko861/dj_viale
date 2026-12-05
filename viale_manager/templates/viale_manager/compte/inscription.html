@@ -10,5 +10,5 @@
   {% with field=form.email %}{% include "viale_manager/compte/_field.html" %}{% endwith %}
   <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Recevoir le lien</button>
 </form>
-<p class="text-sm text-gray-500 mt-6">Déjà un compte ? <a class="underline" href="{% url 'compte_connexion' %}">Se connecter</a></p>
+<p class="text-sm text-gray-500 mt-6">Déjà un compte ? <a class="lien" href="{% url 'compte_connexion' %}">Se connecter</a></p>
 {% endblock %}

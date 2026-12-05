@@ -1,0 +1,13 @@
+<style>
+  /* Liens du texte : verts, soulignés, assez contrastés pour se repérer d'un coup d'œil. */
+  .lien { color: #047857; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .lien:hover { color: #064e3b; text-decoration-thickness: 2px; }
+  /* Liens de la navigation : la page courante est marquée par aria-current. */
+  .nav-lien { color: #374151; font-weight: 500; text-underline-offset: 6px; }
+  .nav-lien:hover { color: #047857; text-decoration: underline; }
+  .nav-lien[aria-current="page"] { color: #047857; text-decoration: underline; text-decoration-thickness: 2px; }
+  /* Focus clavier toujours visible. */
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid #059669; outline-offset: 2px; border-radius: 4px;
+  }
+</style>

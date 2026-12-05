@@ -4,7 +4,7 @@
 {% block content %}
 {% if not validlink or form.plus_de_fiche %}
   <p>Ce lien a expiré, a déjà servi, ou ne correspond plus à aucune fiche disponible.</p>
-  <p class="mt-4"><a class="underline text-emerald-700" href="{% url 'compte_inscription' %}">Demander un nouveau lien</a></p>
+  <p class="mt-4"><a class="lien" href="{% url 'compte_inscription' %}">Demander un nouveau lien</a></p>
 {% else %}
 <p class="text-sm text-gray-600 mb-4">Compte : <strong>{{ form.user.email }}</strong></p>
 <form method="post">{% csrf_token %}

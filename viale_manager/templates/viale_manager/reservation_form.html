@@ -6,14 +6,17 @@
   <title>Réservation — La Viale</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  {% include "viale_manager/_styles.html" %}
 </head>
 <body class="bg-gray-100 min-h-screen text-gray-800">
+{% include "viale_manager/_entete.html" %}
 
 {% csrf_token %}
 {{ profiles|json_script:"data-profiles" }}
 {{ sejours_initiaux|json_script:"data-sejours" }}
 
 <div
+  id="contenu"
   x-data="reservationWizard()"
   class="max-w-2xl lg:max-w-5xl mx-auto px-4 py-8"
 >

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Accueil{% endblock %} — La Viale</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  {% include "viale_manager/_styles.html" %}
+</head>
+<body class="bg-gray-100 min-h-screen text-gray-800 flex flex-col">
+{% include "viale_manager/_entete.html" %}
+<main id="contenu" class="flex-1 w-full max-w-xl mx-auto px-4 py-8">
+  {% block main %}{% endblock %}
+</main>
+<footer class="w-full max-w-xl mx-auto px-4 py-6 text-sm text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
+  <span>La Viale — quartier Gallet</span>
+  {% block footer %}{% endblock %}
+</footer>
+</body>
+</html>
