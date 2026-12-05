@@ -1566,7 +1566,10 @@ class ChangementDatesTests(TestCase):
     def test_annuler_le_sejour(self):
         self.assertContains(self.client.get(reverse('compte')), reverse('compte_annuler', args=[self.sejour.id]))
         url = reverse('compte_annuler', args=[self.sejour.id])
-        self.assertContains(self.client.get(url), 'Voulez-vous vraiment annuler')
+        page = self.client.get(url)
+        self.assertContains(page, 'Voulez-vous vraiment annuler')
+        self.assertContains(page, 'votre propre séjour')
+        self.assertContains(self.client.get(self.url), 'votre propre séjour')
         self.assertTrue(Sejours.objects.filter(pk=self.sejour.pk).exists())
         reservation_id = self.sejour.reservation_id
         resp = self.client.post(url, {'message': 'Empêchement familial'})

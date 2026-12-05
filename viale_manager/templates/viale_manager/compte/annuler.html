@@ -6,6 +6,10 @@
   Voulez-vous vraiment annuler votre séjour du <strong>{{ sejour.arrival_date|date:"j F Y" }}</strong> au <strong>{{ sejour.departure_date|date:"j F Y"|default:"—" }}</strong> ?
   Il sera supprimé immédiatement et l'accueil en sera prévenu.
 </p>
+<p class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 mb-4 text-sm">
+  L'annulation ne porte que sur <strong>votre propre séjour</strong>. Si vous venez avec d'autres personnes (famille, groupe…),
+  leurs séjours ne sont pas annulés : contactez l'accueil pour eux.
+</p>
 <form method="post">{% csrf_token %}
   <label class="block mb-4">
     <span class="text-sm text-gray-600">Message pour l'accueil (facultatif)</span>
