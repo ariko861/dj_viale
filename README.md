@@ -12,7 +12,7 @@ Application de gestion pour ASBL (Association Sans But Lucratif). Permet de gér
 
 ## Prérequis
 
-- Python 3.12+
+- Python 3.15+
 - [uv](https://docs.astral.sh/uv/)
 - PostgreSQL
 
