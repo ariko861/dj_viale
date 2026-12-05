@@ -103,18 +103,22 @@ def _sejour_a_venir(request, pk):
 def annuler(request, pk):
     """Le visiteur annule un séjour pas encore commencé : il est supprimé aussitôt.
 
-    La réservation part avec lui si elle ne contient pas d'autre séjour.
+    Un message pour l'accueil est obligatoire. La réservation part avec le
+    séjour si elle n'en contient pas d'autre.
     """
     sejour = _sejour_a_venir(request, pk)
-    if request.method == 'POST':
+    message = request.POST.get('message', '').strip()
+    if request.method == 'POST' and message:
         reservation = sejour.reservation
         sejour.delete()
         if not Sejours.objects.filter(reservation=reservation).exists():
             reservation.delete()
-        send_sejour_annule(sejour, request.POST.get('message', '').strip())
+        send_sejour_annule(sejour, message)
         messages.success(request, "Séjour annulé : l'accueil est prévenu et vous recevez une confirmation par email.")
         return redirect('compte')
-    return render(request, 'viale_manager/compte/annuler.html', {'sejour': sejour})
+    return render(request, 'viale_manager/compte/annuler.html', {
+        'sejour': sejour, 'erreur': request.method == 'POST',
+    })
 
 
 @login_required(login_url=reverse_lazy('compte_connexion'))

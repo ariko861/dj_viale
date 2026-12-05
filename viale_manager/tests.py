@@ -1587,8 +1587,16 @@ class ChangementDatesTests(TestCase):
             reservation=self.sejour.reservation, arrival_date=self.d,
             visitor=Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=False),
         )
-        self.client.post(reverse('compte_annuler', args=[self.sejour.id]))
+        self.client.post(reverse('compte_annuler', args=[self.sejour.id]), {'message': 'Malade'})
+        self.assertFalse(Sejours.objects.filter(pk=self.sejour.pk).exists())
         self.assertTrue(Sejours.objects.filter(pk=autre.pk).exists())
+
+    def test_annuler_sans_message_refuse(self):
+        url = reverse('compte_annuler', args=[self.sejour.id])
+        for data in ({}, {'message': '   '}):
+            self.assertContains(self.client.post(url, data), 'Indiquez un message')
+        self.assertTrue(Sejours.objects.filter(pk=self.sejour.pk).exists())
+        self.assertEqual(mail.outbox, [])
 
     def test_annuler_impossible_hors_sejour_a_venir(self):
         passe = Sejours.objects.create(

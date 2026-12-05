@@ -12,8 +12,9 @@
 </p>
 <form method="post">{% csrf_token %}
   <label class="block mb-4">
-    <span class="text-sm text-gray-600">Message pour l'accueil (facultatif)</span>
-    <textarea name="message" rows="3" class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2"></textarea>
+    <span class="text-sm text-gray-600">Message pour l'accueil (raison de l'annulation)</span>
+    <textarea name="message" rows="3" required class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2"></textarea>
+    {% if erreur %}<span class="block text-red-600 text-sm mt-1">Indiquez un message pour l'accueil.</span>{% endif %}
   </label>
   <div class="flex items-center gap-4">
     <button type="submit" class="px-5 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700">Annuler le séjour</button>
