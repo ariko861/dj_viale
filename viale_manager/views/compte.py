@@ -11,13 +11,14 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 
 from viale_manager.auto_enregistrement import LimiteAtteinte, enregistrer
 from viale_manager.forms import ActivationForm, AutoEnregistrementForm, ChangementDatesForm, ConnexionForm, InscriptionForm
 from viale_manager.mailing import send_auto_enregistrement, send_changement_dates_demande, send_sejour_annule
-from viale_manager.models import Sejours
+from viale_manager.models import Sejours, Visitors
 
 
 class InscriptionView(auth_views.PasswordResetView):
@@ -139,3 +140,27 @@ def changer_dates(request, pk):
         messages.success(request, "Demande de changement de dates envoyée : l'accueil doit encore la valider.")
         return redirect('compte')
     return render(request, 'viale_manager/compte/changer_dates.html', {'sejour': sejour, 'form': form})
+
+
+@login_required(login_url=reverse_lazy('compte_connexion'))
+def sejour_passe(request, pk):
+    """Séjour terminé du visiteur connecté, avec les personnes croisées (prénom et initiale du nom).
+
+    Croisée : un séjour confirmé d'une autre personne partage au moins une nuit
+    avec celui-ci (nuit du jour ``d`` : arrivée <= d < départ).
+    """
+    visitor = getattr(request.user, 'visiteur', None)
+    if visitor is None:
+        raise PermissionDenied
+    sejour = get_object_or_404(Sejours, pk=pk, visitor=visitor, departure_date__lt=date.today())
+    autres = (
+        Sejours.objects.filter(confirmed=True, arrival_date__lt=sejour.departure_date)
+        .filter(Q(departure_date__gt=sejour.arrival_date) | Q(departure_date__isnull=True))
+        .exclude(visitor=visitor)
+    )
+    personnes = [
+        f'{prenom} {nom.strip()[:1].upper()}.' if nom.strip() else prenom
+        for prenom, nom in Visitors.objects.filter(pk__in=autres.values('visitor'), deleted_at__isnull=True)
+        .order_by('prenom', 'nom').values_list('prenom', 'nom')
+    ]
+    return render(request, 'viale_manager/compte/sejour_passe.html', {'sejour': sejour, 'personnes': personnes})

@@ -1701,3 +1701,68 @@ class VisiteursAutoEnregistrementEtVenuesTests(TestCase):
         self.assertEqual(resultats(2), {self.paul})
         self.assertEqual(resultats(1), {self.paul, self.luc})
         self.assertEqual(resultats('abc'), {self.paul, self.luc})
+
+
+class SejourPasseTests(TestCase):
+    """Sur un séjour terminé, le visiteur voit le nom et le prénom des personnes croisées."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='jean@example.com', password='x')
+        self.jean = Visitors.objects.create(nom='Dupont', prenom='Jean', email='jean@example.com',
+                                            confirmed=True, user=self.user)
+        self.d = date.today() - timedelta(days=30)
+        self.sejour = self.ajouter(self.jean, 0, 5)
+        self.url = reverse('compte_sejour', args=[self.sejour.id])
+        self.client.force_login(self.user)
+
+    def ajouter(self, visitor, arrivee, depart, confirmed=True):
+        return Sejours.objects.create(
+            reservation=_reservation(), visitor=visitor, confirmed=confirmed,
+            arrival_date=self.d + timedelta(days=arrivee),
+            departure_date=None if depart is None else self.d + timedelta(days=depart),
+        )
+
+    def personne(self, prenom, **kwargs):
+        return Visitors.objects.create(nom='Martin', prenom=prenom, confirmed=True,
+                                       email=f'{prenom}@example.com', phone='0499', **kwargs)
+
+    def test_lien_sur_les_sejours_passes_seulement(self):
+        futur = Sejours.objects.create(reservation=_reservation(), visitor=self.jean,
+                                       arrival_date=date.today() + timedelta(days=3))
+        page = self.client.get(reverse('compte'))
+        self.assertContains(page, f'href="{self.url}"')
+        self.assertNotContains(page, f'href="{reverse("compte_sejour", args=[futur.id])}"')
+        self.assertEqual(self.client.get(reverse('compte_sejour', args=[futur.id])).status_code, 404)
+
+    def test_personnes_croisees(self):
+        self.ajouter(self.personne('Avant'), -3, 1)          # nuit commune : la première
+        self.ajouter(self.personne('Pendant'), 2, 3)
+        self.ajouter(self.personne('Reste'), 4, None)        # pas encore de départ
+        self.ajouter(self.personne('Parti'), -3, 0)          # part le jour de l'arrivée de Jean
+        self.ajouter(self.personne('Arrive'), 5, 8)          # arrive le jour du départ de Jean
+        self.ajouter(self.personne('Attente'), 1, 3, confirmed=False)
+        supprime = self.personne('Supprime', deleted_at=date.today())
+        self.ajouter(supprime, 1, 3)
+        deux_fois = self.personne('Double')
+        self.ajouter(deux_fois, 1, 2)
+        self.ajouter(deux_fois, 3, 4)
+        self.ajouter(self.jean, 1, 2)                         # lui-même n'apparaît pas
+
+        page = self.client.get(self.url)
+        self.assertEqual(page.context['personnes'], ['Avant M.', 'Double M.', 'Pendant M.', 'Reste M.'])
+        self.assertNotContains(page, 'Martin')
+        self.assertNotContains(page, 'Avant@example.com')
+        self.assertNotContains(page, '0499')
+
+    def test_aucune_personne(self):
+        self.assertContains(self.client.get(self.url), 'Aucune autre personne')
+
+    def test_seulement_ses_propres_sejours(self):
+        paul = self.personne('Paul', user=User.objects.create_user(username='paul@example.com'))
+        self.client.force_login(paul.user)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.client.force_login(User.objects.create_user(username='seul@example.com'))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.url), f"{reverse('compte_connexion')}?next={self.url}",
+                             fetch_redirect_response=False)

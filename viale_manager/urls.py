@@ -17,6 +17,7 @@ urlpatterns = [
     ),
     path('compte/', compte.mon_compte, name='compte'),
     path('compte/reserver/', compte.reserver, name='compte_reserver'),
+    path('compte/sejours/<int:pk>/', compte.sejour_passe, name='compte_sejour'),
     path('compte/sejours/<int:pk>/dates/', compte.changer_dates, name='compte_changer_dates'),
     path('compte/sejours/<int:pk>/annuler/', compte.annuler, name='compte_annuler'),
     path('compte/inscription/', compte.InscriptionView.as_view(), name='compte_inscription'),
