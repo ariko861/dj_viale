@@ -169,3 +169,6 @@ class Visitors(models.Model):
         db_table = '"viale_manager"."visitors"'
         verbose_name = 'Visiteur'
         ordering = ['nom', 'prenom']
+        permissions = [
+            ('change_auto_enregistrement', 'Peut autoriser un visiteur à enregistrer lui-même ses séjours'),
+        ]

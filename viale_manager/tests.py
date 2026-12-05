@@ -1461,3 +1461,61 @@ class DemandesAValiderTests(TestCase):
         self.assertIn('room', page.context['adminform'].form.fields)
         placement = reverse('viale_manager:viale_manager_placement', args=[self.demande.id])
         self.assertContains(page, f'href="{placement}?next=')
+
+
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class VisiteursAutoEnregistrementEtVenuesTests(TestCase):
+    """Permission dédiée à l'auto-enregistrement, modification en lot et filtre « venu au moins x fois »."""
+
+    def setUp(self):
+        from django.contrib.auth.models import Permission
+        self.staff = User.objects.create_user(username='accueil', password='x', is_staff=True)
+        self.staff.user_permissions.add(*Permission.objects.filter(codename__in=['view_visitors', 'change_visitors']))
+        self.client.force_login(self.staff)
+        self.liste = reverse('viale_manager:viale_manager_visitors_changelist')
+        self.paul = Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=True)
+        self.luc = Visitors.objects.create(nom='Durand', prenom='Luc', confirmed=True)
+
+    def donner_permission(self):
+        from django.contrib.auth.models import Permission
+        self.staff.user_permissions.add(Permission.objects.get(codename='change_auto_enregistrement'))
+
+    def action(self, nom):
+        return self.client.post(self.liste, {'action': nom, '_selected_action': [self.paul.id, self.luc.id]})
+
+    def test_sans_permission_champ_en_lecture_seule_et_action_absente(self):
+        fiche = self.client.get(reverse('viale_manager:viale_manager_visitors_change', args=[self.paul.id]))
+        self.assertNotIn('auto_enregistrement', fiche.context['adminform'].form.fields)
+        self.assertNotContains(self.client.get(self.liste), 'autoriser_auto_enregistrement')
+        self.action('autoriser_auto_enregistrement')
+        self.assertFalse(Visitors.objects.filter(auto_enregistrement=True).exists())
+
+    def test_avec_permission_modification_en_lot(self):
+        self.donner_permission()
+        fiche = self.client.get(reverse('viale_manager:viale_manager_visitors_change', args=[self.paul.id]))
+        self.assertIn('auto_enregistrement', fiche.context['adminform'].form.fields)
+        self.action('autoriser_auto_enregistrement')
+        self.assertEqual(Visitors.objects.filter(auto_enregistrement=True).count(), 2)
+        self.action('retirer_auto_enregistrement')
+        self.assertFalse(Visitors.objects.filter(auto_enregistrement=True).exists())
+
+    def test_filtre_venu_au_moins_x_fois(self):
+        passe = date.today() - timedelta(days=30)
+        def sejour(visitor, debut, confirme=True):
+            Sejours.objects.create(reservation=_reservation(), visitor=visitor, arrival_date=debut,
+                                   departure_date=debut + timedelta(days=2), confirmed=confirme)
+        sejour(self.paul, passe)
+        sejour(self.paul, passe - timedelta(days=100))
+        sejour(self.luc, passe)
+        sejour(self.luc, date.today() + timedelta(days=10))  # pas encore venu
+        sejour(self.luc, passe - timedelta(days=50), confirme=False)  # jamais confirmé
+
+        def resultats(x):
+            return set(self.client.get(self.liste, {'venues_min': x}).context['cl'].queryset)
+
+        self.assertEqual(resultats(2), {self.paul})
+        self.assertEqual(resultats(1), {self.paul, self.luc})
+        self.assertEqual(resultats('abc'), {self.paul, self.luc})

@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import date
 
 from django.conf import settings
 from django.contrib import admin, messages
@@ -7,6 +8,7 @@ from django.db.models import Count, F, Max, Q, Window
 from django.db.models.functions import ExtractYear, Lower, Trim
 from django.template.response import TemplateResponse
 from unfold.admin import ModelAdmin, TabularInline
+from unfold.contrib.filters.admin import TextFilter
 
 from viale_manager.forms import EnvoiEmailForm
 from viale_manager.mailing import send_message
@@ -60,6 +62,22 @@ class DoublonsFilter(admin.SimpleListFilter):
         ).filter(n_doublons__gt=1)
 
 
+class VenuesFilter(TextFilter):
+    """Visiteurs venus au moins ``x`` fois : séjours confirmés dont l'arrivée est passée."""
+    title = 'nombre de venues (minimum)'
+    parameter_name = 'venues_min'
+
+    def queryset(self, request, queryset):
+        try:
+            minimum = int(self.value() or '')
+        except ValueError:
+            return queryset
+        return queryset.annotate(
+            venues=Count('sejours', filter=Q(sejours__confirmed=True, sejours__arrival_date__lte=date.today()),
+                         distinct=True),
+        ).filter(venues__gte=minimum)
+
+
 class VisitorContactsInline(TabularInline):
     model = VisitorContacts
     fields = ['type', 'value']
@@ -70,9 +88,11 @@ class VisitorAdmin(ModelAdmin):
     search_fields = ['nom', 'prenom', 'email', 'phone', 'contacts__value']
     inlines = [VisitorContactsInline]
     list_display = ['nom', 'prenom', 'date_de_naissance', 'email', 'phone', 'nb_sejours', 'confirmed']
-    list_filter = [DoublonsFilter, 'confirmed', 'auto_enregistrement']
+    list_filter = [DoublonsFilter, VenuesFilter, 'confirmed', 'auto_enregistrement']
+    list_filter_submit = True
     readonly_fields = ['created_at', 'updated_at']
-    actions = ['envoyer_email', 'fusionner', 'fusionner_doublons_evidents', 'fusionner_doublons_1er_janvier']
+    actions = ['envoyer_email', 'autoriser_auto_enregistrement', 'retirer_auto_enregistrement',
+               'fusionner', 'fusionner_doublons_evidents', 'fusionner_doublons_1er_janvier']
 
     def get_actions(self, request):
         actions = super().get_actions(request)
@@ -82,8 +102,25 @@ class VisitorAdmin(ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         # Attribuer un compte donne accès aux séjours de la fiche : réservé aux superusers.
-        readonly = super().get_readonly_fields(request, obj)
-        return readonly if request.user.is_superuser else [*readonly, 'user']
+        readonly = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            readonly.append('user')
+        if not self.has_auto_enregistrement_permission(request):
+            readonly.append('auto_enregistrement')
+        return readonly
+
+    def has_auto_enregistrement_permission(self, request, obj=None):
+        return request.user.has_perm('viale_manager.change_auto_enregistrement')
+
+    @admin.action(description="Autoriser l'auto-enregistrement", permissions=['auto_enregistrement'])
+    def autoriser_auto_enregistrement(self, request, queryset):
+        n = queryset.filter(auto_enregistrement=False).update(auto_enregistrement=True)
+        self.message_user(request, f"Auto-enregistrement autorisé pour {n} visiteur(s).", messages.SUCCESS)
+
+    @admin.action(description="Retirer l'auto-enregistrement", permissions=['auto_enregistrement'])
+    def retirer_auto_enregistrement(self, request, queryset):
+        n = queryset.filter(auto_enregistrement=True).update(auto_enregistrement=False)
+        self.message_user(request, f"Auto-enregistrement retiré pour {n} visiteur(s).", messages.SUCCESS)
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(
