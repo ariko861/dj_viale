@@ -1,0 +1,95 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+{% with v=sejour.visitor %}
+<div class="flex flex-wrap items-center gap-3 mb-6">
+  <a href="{{ next }}" class="border border-base-200 px-3 py-2 rounded-default dark:border-base-700">← Retour aux séjours</a>
+  <div class="bg-white border border-base-200 rounded-default px-4 py-2 dark:bg-base-900 dark:border-base-700">
+    <span class="font-semibold text-important">{{ v.prenom }} {{ v.nom }}</span>
+    <span class="text-base-500">·
+      du {{ sejour.arrival_date|date:"d/m/Y" }}
+      {% if sejour.departure_date %}au {{ sejour.departure_date|date:"d/m/Y" }} ({{ sejour.nuitees }} nuit{{ sejour.nuitees|pluralize }})
+      {% else %}— Départ indéterminé{% endif %}
+      · {% if sejour.room %}actuellement en {{ sejour.room }}{% else %}pas encore placé{% endif %}
+    </span>
+  </div>
+  {% if sejour.room %}
+  <form method="post" data-confirm="Retirer {{ v.prenom }} {{ v.nom }} de la chambre {{ sejour.room }} ?"
+        onsubmit="return confirm(this.dataset.confirm);">
+    {% csrf_token %}
+    <input type="hidden" name="retirer" value="1">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="border border-base-200 px-3 py-2 rounded-default text-red-600 dark:border-base-700">Retirer de la chambre</button>
+  </form>
+  {% endif %}
+</div>
+
+<div style="display: grid; grid-template-columns: 13rem 1fr 8rem; gap: 0 1rem; align-items: stretch"
+     class="bg-white border border-base-200 rounded-default p-4 text-sm dark:bg-base-900 dark:border-base-700">
+
+  {# Repères de dates #}
+  <div></div>
+  <div style="position: relative; height: 1.5rem">
+    {% for r in reperes %}
+      <span class="text-xs text-base-500" style="position: absolute; left: {{ r.gauche|stringformat:'s' }}%; white-space: nowrap">{{ r.libelle }}</span>
+    {% endfor %}
+    <span class="text-xs text-base-500" style="position: absolute; right: 0">{% if frise_longue %}{{ fin_frise|date:"d/m/Y" }}{% else %}{{ fin_frise|date:"d/m" }}{% endif %}{% if not sejour.departure_date %} …{% endif %}</span>
+  </div>
+  <div></div>
+
+  {# Le séjour à placer, en référence #}
+  <div class="font-semibold py-2">Ce séjour</div>
+  <div style="position: relative; height: 1.75rem; margin: 0.25rem 0">
+    <div class="bg-primary-600 text-white rounded-default" style="position: absolute; inset: 0; padding: 0.2rem 0.5rem; overflow: hidden; white-space: nowrap">
+      {{ v.prenom }} {{ v.nom }}{% if not sejour.departure_date %} ▸ départ indéterminé{% endif %}
+    </div>
+  </div>
+  <div></div>
+
+  {% for maison in maisons %}
+    <h2 class="font-semibold border-b border-base-200 dark:border-base-700" style="grid-column: 1 / -1; margin-top: 1rem; padding-bottom: 0.25rem">{{ maison.nom }}</h2>
+    {% for c in maison.chambres %}
+      <div style="padding: 0.5rem 0" class="border-b border-base-200 dark:border-base-700">
+        <div class="font-medium text-important">{{ c.room.name }}</div>
+        <div class="text-xs text-base-500">{{ c.room.beds }} lit{{ c.room.beds|pluralize }} · {{ c.occupants|length }} autre{{ c.occupants|length|pluralize }} occupant{{ c.occupants|length|pluralize }}</div>
+        {% for du, au in c.complet %}
+          <div class="text-xs text-red-600">Complète {% if au %}du {{ du|date:"d/m" }} au {{ au|date:"d/m" }}{% else %}à partir du {{ du|date:"d/m" }}{% endif %}</div>
+        {% endfor %}
+      </div>
+
+      <div style="position: relative; padding: 0.5rem 0; min-height: 2.75rem" class="border-b border-base-200 dark:border-base-700">
+        {% for r in reperes %}{% if not forloop.first %}
+          <div style="position: absolute; top: 0; bottom: 0; left: {{ r.gauche|stringformat:'s' }}%; border-left: 1px dashed rgba(127,127,127,.25)"></div>
+        {% endif %}{% endfor %}
+        {% for o in c.occupants %}{% with s=o.sejour %}
+          <div style="position: relative; height: 1.6rem; margin-bottom: 0.2rem">
+            <div title="{{ s.visitor.prenom }} {{ s.visitor.nom }} : {{ s.arrival_date|date:'d/m/Y' }} → {{ s.departure_date|date:'d/m/Y'|default:'?' }}"
+                 style="position: absolute; left: {{ s.gauche|stringformat:'s' }}%; width: {{ s.largeur|stringformat:'s' }}%; top: 0; bottom: 0;
+                        background: {{ s.reservation.color }}; color: #1f2937; border-radius: 4px; padding: 0.15rem 0.4rem;
+                        overflow: visible; white-space: nowrap;{% if not s.confirmed %} opacity: .6; border: 1px dashed #1f2937;{% endif %}">
+              {% if s.arrival_date < sejour.arrival_date %}◂ {% endif %}<strong>{{ s.visitor.prenom }} {{ s.visitor.nom }}</strong> · {{ o.libelle }}{% if not s.departure_date or s.departure_date > fin_frise %} ▸{% endif %}
+            </div>
+          </div>
+        {% endwith %}{% empty %}
+          <span class="text-base-500">Libre sur toute la période</span>
+        {% endfor %}
+      </div>
+
+      <div style="padding: 0.5rem 0; text-align: right" class="border-b border-base-200 dark:border-base-700">
+        {% if c.actuelle %}
+          <span class="font-medium text-primary-600">Chambre actuelle</span>
+        {% else %}
+          <form method="post" data-confirm="Placer {{ v.prenom }} {{ v.nom }} en {{ c.room.name }} ({{ maison.nom }}) ?{% for du, au in c.complet %}&#10;Attention : chambre complète {% if au %}du {{ du|date:'d/m' }} au {{ au|date:'d/m' }}{% else %}à partir du {{ du|date:'d/m' }}{% endif %}.{% endfor %}"
+                onsubmit="return confirm(this.dataset.confirm);">
+            {% csrf_token %}
+            <input type="hidden" name="room" value="{{ c.room.id }}">
+            <input type="hidden" name="next" value="{{ next }}">
+            <button type="submit" class="{% if c.complet %}border border-base-200 text-red-600 dark:border-base-700{% else %}bg-primary-600 text-white{% endif %} font-medium px-3 py-1 rounded-default">Placer ici</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% endfor %}
+</div>
+{% endwith %}
+{% endblock %}

@@ -1092,3 +1092,129 @@ class PeremptionLienTests(TestCase):
         self.client.post(reverse('viale_manager:viale_manager_reservation_send_link', args=[r.id]))
         r.refresh_from_db()
         self.assertFalse(r.lien_expire)
+
+
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class PlacementTests(TestCase):
+    """Placement d'un séjour en chambre, avec les autres occupants sur la période."""
+
+    def setUp(self):
+        from viale_manager.models import Houses, Rooms
+
+        self.admin = User.objects.create_superuser(username='admin', email='a@example.com', password='x')
+        self.client.force_login(self.admin)
+        self.maison = Houses.objects.create(name='Tilleul', community=False)
+        self.chambre = Rooms.objects.create(name='Ch. 1', house=self.maison, beds=2)
+        self.solo = Rooms.objects.create(name='Ch. 2', house=self.maison, beds=1)
+        self.d = date.today() + timedelta(days=10)
+        self.sejour = self.creer('Jean', self.d, self.d + timedelta(days=10))
+
+    def creer(self, prenom, arrivee, depart, room=None):
+        visiteur = Visitors.objects.create(nom='Dupont', prenom=prenom, confirmed=False)
+        return Sejours.objects.create(
+            reservation=_reservation(), visitor=visiteur, arrival_date=arrivee,
+            departure_date=depart, room=room, confirmed=True,
+        )
+
+    def url(self, sejour=None):
+        return reverse('viale_manager:viale_manager_placement', args=[(sejour or self.sejour).id])
+
+    def chambres(self, resp):
+        return {c['room'].name: c for maison in resp.context['maisons'] for c in maison['chambres']}
+
+    def test_action_de_ligne_mene_a_la_page(self):
+        resp = self.client.get(
+            reverse('viale_manager:viale_manager_sejours_action_placer', args=[self.sejour.id]),
+            headers={'Referer': '/accueil/viale_manager/sejours/?periode=futures'},
+        )
+        self.assertRedirects(resp, self.url() + '?next=%2Faccueil%2Fviale_manager%2Fsejours%2F%3Fperiode%3Dfutures',
+                             fetch_redirect_response=False)
+        self.assertContains(self.client.get(self.url()), 'Tilleul')
+
+    def test_libelles_des_occupants(self):
+        d = self.d
+        self.creer('Tout', d - timedelta(days=5), d + timedelta(days=12), self.chambre)
+        self.creer('Debut', d - timedelta(days=2), d + timedelta(days=3), self.chambre)
+        self.creer('Fin', d + timedelta(days=4), None, self.solo)
+        self.creer('Milieu', d + timedelta(days=2), d + timedelta(days=5), self.solo)
+        # Ne croisent pas le séjour : départ le jour de l'arrivée, arrivée le jour du départ.
+        self.creer('Avant', d - timedelta(days=3), d, self.chambre)
+        self.creer('Apres', d + timedelta(days=10), d + timedelta(days=12), self.chambre)
+
+        chambres = self.chambres(self.client.get(self.url()))
+        libelles = {o['sejour'].visitor.prenom: o['libelle']
+                    for c in chambres.values() for o in c['occupants']}
+        fmt = lambda j: (d + timedelta(days=j)).strftime('%d/%m')
+        self.assertEqual(libelles, {
+            'Tout': 'Tout le séjour',
+            'Debut': f'Début de séjour → {fmt(3)}',
+            'Fin': f'{fmt(4)} → fin de séjour',
+            'Milieu': f'{fmt(2)} → {fmt(5)}',
+        })
+
+    def test_chambre_complete_signalee(self):
+        d = self.d
+        self.creer('A', d - timedelta(days=1), d + timedelta(days=5), self.chambre)
+        self.creer('B', d + timedelta(days=3), d + timedelta(days=8), self.chambre)
+        chambres = self.chambres(self.client.get(self.url()))
+        self.assertEqual(chambres['Ch. 1']['complet'], [(d + timedelta(days=3), d + timedelta(days=5))])
+        self.assertEqual(chambres['Ch. 2']['complet'], [])
+
+    def test_sejour_sans_depart_voit_tous_les_occupants_a_venir(self):
+        sejour = self.creer('Long', self.d, None)
+        self.creer('Loin', self.d + timedelta(days=90), self.d + timedelta(days=95), self.solo)
+        resp = self.client.get(self.url(sejour))
+        self.assertEqual(len(self.chambres(resp)['Ch. 2']['occupants']), 1)
+        self.assertContains(resp, 'Départ indéterminé')
+
+    def test_reperes_lisibles_sur_un_long_sejour(self):
+        court = self.client.get(self.url()).context['reperes']
+        self.assertEqual([r['jour'] for r in court], [self.d, self.d + timedelta(days=7)])
+
+        long = self.creer('Long', date(2027, 1, 10), date(2028, 3, 20))
+        reperes = self.client.get(self.url(long)).context['reperes']
+        self.assertLessEqual(len(reperes), 10)
+        self.assertTrue(all(r['jour'].day == 1 for r in reperes))
+        self.assertTrue(all(r['gauche'] < 94 for r in reperes))
+        self.assertEqual(reperes[0]['libelle'], 'fév. 2027')
+
+    def test_placer_le_sejour(self):
+        resp = self.client.post(self.url(), {'room': self.solo.id, 'next': '/accueil/viale_manager/sejours/?periode=futures'})
+        self.assertRedirects(resp, '/accueil/viale_manager/sejours/?periode=futures', fetch_redirect_response=False)
+        self.sejour.refresh_from_db()
+        self.assertEqual(self.sejour.room, self.solo)
+
+    def test_placer_dans_une_chambre_complete_reste_possible(self):
+        self.creer('A', self.d, self.d + timedelta(days=10), self.solo)
+        self.client.post(self.url(), {'room': self.solo.id})
+        self.sejour.refresh_from_db()
+        self.assertEqual(self.sejour.room, self.solo)
+
+    def test_retirer_de_la_chambre(self):
+        self.assertNotContains(self.client.get(self.url()), 'Retirer de la chambre')
+        self.sejour.room = self.solo
+        self.sejour.save()
+        self.assertContains(self.client.get(self.url()), 'Retirer de la chambre')
+
+        resp = self.client.post(self.url(), {'retirer': '1', 'next': '/accueil/viale_manager/sejours/'})
+        self.assertRedirects(resp, '/accueil/viale_manager/sejours/', fetch_redirect_response=False)
+        self.sejour.refresh_from_db()
+        self.assertIsNone(self.sejour.room)
+
+    def test_next_externe_ignore(self):
+        resp = self.client.post(self.url(), {'room': self.solo.id, 'next': 'https://ailleurs.example/'})
+        self.assertRedirects(resp, reverse('viale_manager:viale_manager_sejours_changelist'), fetch_redirect_response=False)
+
+    def test_permission_modifier_requise(self):
+        from django.contrib.auth.models import Permission
+
+        staff = User.objects.create_user(username='accueil', password='x', is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename='view_sejours'))
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get(self.url()).status_code, 403)
+        self.assertEqual(self.client.post(self.url(), {'room': self.solo.id}).status_code, 403)
+        self.sejour.refresh_from_db()
+        self.assertIsNone(self.sejour.room)

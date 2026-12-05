@@ -5,6 +5,7 @@ from django.contrib import admin, messages
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.http import HttpResponse
+from django.utils.http import urlencode
 from django.utils import timezone
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
@@ -61,12 +62,18 @@ class SejourAdmin(ModelAdmin):
     list_sections = [ReservationSection]
     change_list_template = 'viale_manager/admin/sejours_change_list.html'
 
-    actions_row = ['action_edit_dates', 'action_add_break', 'action_cancel']
+    actions_row = ['action_placer', 'action_edit_dates', 'action_add_break', 'action_cancel']
 
     def _back_to_list(self, request):
         """Réponse d'un dialog htmx : recharge la liste (filtres conservés)."""
         url = request.headers.get('Referer') or reverse('viale_manager:viale_manager_sejours_changelist')
         return HttpResponse(headers={'HX-Redirect': url})
+
+    @action(description='Placer en chambre', icon='bed', permissions=['change'])
+    def action_placer(self, request, object_id):
+        url = reverse('viale_manager:viale_manager_placement', args=[object_id])
+        retour = request.headers.get('Referer')
+        return redirect(f"{url}?{urlencode({'next': retour})}" if retour else url)
 
     @action(
         description='Modifier les dates', icon='calendar_month', permissions=['change'],

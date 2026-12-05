@@ -16,6 +16,7 @@ class VialeAdminSite(UnfoldAdminSite):
         from viale_manager.views.maisonnees import (
             MaisonneesView, maisonnees_assign, maisonnees_create, maisonnees_houses, maisonnees_reset,
         )
+        from viale_manager.views.placement import PlacementView
         from viale_manager.views.statistiques import PresencesView, StatistiquesView
         from viale_manager.views.reservation_admin import (
             reservation_create_link, reservation_toggle_link_sent, reservation_delete,
@@ -75,6 +76,11 @@ class VialeAdminSite(UnfoldAdminSite):
                 'reservations/<int:pk>/send-link/',
                 self.admin_view(reservation_send_link),
                 name='viale_manager_reservation_send_link',
+            ),
+            path(
+                'placement/<int:pk>/',
+                self.admin_view(PlacementView.as_view(admin_site=self)),
+                name='viale_manager_placement',
             ),
             path(
                 'reservations/<int:pk>/delete-link/',
