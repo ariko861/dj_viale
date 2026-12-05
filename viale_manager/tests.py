@@ -1747,6 +1747,8 @@ class SejourPasseTests(TestCase):
         self.ajouter(deux_fois, 1, 2)
         self.ajouter(deux_fois, 3, 4)
         self.ajouter(self.jean, 1, 2)                         # lui-même n'apparaît pas
+        Sejours.objects.create(reservation=_reservation(groupe=True, nom_groupe='Scouts'), confirmed=True,
+                               visitor=self.personne('Groupe'), arrival_date=self.d, departure_date=self.d + timedelta(days=3))
 
         page = self.client.get(self.url)
         self.assertEqual(page.context['personnes'], ['Avant M.', 'Double M.', 'Pendant M.', 'Reste M.'])

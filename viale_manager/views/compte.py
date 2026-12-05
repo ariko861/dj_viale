@@ -147,14 +147,15 @@ def sejour_passe(request, pk):
     """Séjour terminé du visiteur connecté, avec les personnes croisées (prénom et initiale du nom).
 
     Croisée : un séjour confirmé d'une autre personne partage au moins une nuit
-    avec celui-ci (nuit du jour ``d`` : arrivée <= d < départ).
+    avec celui-ci (nuit du jour ``d`` : arrivée <= d < départ). Les réservations
+    de groupe sont masquées : leurs fiches portent le nom du groupe.
     """
     visitor = getattr(request.user, 'visiteur', None)
     if visitor is None:
         raise PermissionDenied
     sejour = get_object_or_404(Sejours, pk=pk, visitor=visitor, departure_date__lt=date.today())
     autres = (
-        Sejours.objects.filter(confirmed=True, arrival_date__lt=sejour.departure_date)
+        Sejours.objects.filter(confirmed=True, reservation__groupe=False, arrival_date__lt=sejour.departure_date)
         .filter(Q(departure_date__gt=sejour.arrival_date) | Q(departure_date__isnull=True))
         .exclude(visitor=visitor)
     )
