@@ -142,13 +142,17 @@ def changer_dates(request, pk):
     return render(request, 'viale_manager/compte/changer_dates.html', {'sejour': sejour, 'form': form})
 
 
+LIMITE_PERSONNES_CROISEES = 200
+
+
 @login_required(login_url=reverse_lazy('compte_connexion'))
 def sejour_passe(request, pk):
     """Séjour terminé du visiteur connecté, avec les personnes croisées (prénom et initiale du nom).
 
     Croisée : un séjour confirmé d'une autre personne partage au moins une nuit
     avec celui-ci (nuit du jour ``d`` : arrivée <= d < départ). Les réservations
-    de groupe sont masquées : leurs fiches portent le nom du groupe.
+    de groupe sont masquées : leurs fiches portent le nom du groupe. Au-delà de
+    ``LIMITE_PERSONNES_CROISEES`` personnes, la liste est tronquée et ``autres`` le signale.
     """
     visitor = getattr(request.user, 'visiteur', None)
     if visitor is None:
@@ -162,6 +166,10 @@ def sejour_passe(request, pk):
     personnes = [
         f'{prenom} {nom.strip()[:1].upper()}.' if nom.strip() else prenom
         for prenom, nom in Visitors.objects.filter(pk__in=autres.values('visitor'), deleted_at__isnull=True)
-        .order_by('prenom', 'nom').values_list('prenom', 'nom')
+        .order_by('prenom', 'nom').values_list('prenom', 'nom')[:LIMITE_PERSONNES_CROISEES + 1]
     ]
-    return render(request, 'viale_manager/compte/sejour_passe.html', {'sejour': sejour, 'personnes': personnes})
+    return render(request, 'viale_manager/compte/sejour_passe.html', {
+        'sejour': sejour,
+        'personnes': personnes[:LIMITE_PERSONNES_CROISEES],
+        'autres': len(personnes) > LIMITE_PERSONNES_CROISEES,
+    })

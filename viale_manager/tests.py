@@ -1759,6 +1759,19 @@ class SejourPasseTests(TestCase):
     def test_aucune_personne(self):
         self.assertContains(self.client.get(self.url), 'Aucune autre personne')
 
+    def test_liste_limitee(self):
+        from unittest import mock
+        for prenom in ['Anne', 'Bert', 'Carl']:
+            self.ajouter(self.personne(prenom), 1, 3)
+        with mock.patch('viale_manager.views.compte.LIMITE_PERSONNES_CROISEES', 3):
+            page = self.client.get(self.url)
+            self.assertFalse(page.context['autres'])
+            self.assertNotContains(page, "et d'autres personnes")
+            self.ajouter(self.personne('Dora'), 1, 3)
+            page = self.client.get(self.url)
+        self.assertEqual(page.context['personnes'], ['Anne M.', 'Bert M.', 'Carl M.'])
+        self.assertContains(page, "et d'autres personnes")
+
     def test_seulement_ses_propres_sejours(self):
         paul = self.personne('Paul', user=User.objects.create_user(username='paul@example.com'))
         self.client.force_login(paul.user)
