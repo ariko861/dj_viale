@@ -700,6 +700,14 @@ class MfaStaffTests(TestCase):
         self.assertRedirects(resp, '/auth/2fa/recovery-codes/', fetch_redirect_response=False)
         self.assertEqual(self.client.get('/admin/').status_code, 200)
 
+    def test_lien_double_authentification_dans_le_menu_du_compte(self):
+        secret = self.activer_totp(self.staff)
+        self.connecter('equipe', secret)
+        for url in ('/admin/', '/accueil/'):
+            page = self.client.get(url)
+            self.assertContains(page, 'href="/auth/2fa/"')
+            self.assertContains(page, 'href="/admin/password_change/"')
+
     def test_connexion_avec_second_facteur(self):
         secret = self.activer_totp(self.staff)
         self.connecter('equipe', secret)

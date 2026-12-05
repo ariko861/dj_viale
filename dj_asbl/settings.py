@@ -53,11 +53,20 @@ UNFOLD_SITE_DROPDOWN = [
     },
 ]
 
+# Menu du compte (en haut à droite) : remplace le lien par défaut, d'où le mot de passe.
+UNFOLD_ACCOUNT = {
+    'navigation': [
+        {'title': 'Changer le mot de passe', 'link': reverse_lazy('admin:password_change')},
+        {'title': 'Double authentification', 'link': reverse_lazy('mfa_index')},
+    ],
+}
+
 UNFOLD = {
     'SITE_TITLE': 'Gestion ASBL la Viale Lozère - Quartier Gallet',
     'SITE_HEADER': 'Gestion ASBL la Viale Lozère - Quartier Gallet',
     'SITE_SYMBOL': 'handshake',
     'SITE_DROPDOWN': UNFOLD_SITE_DROPDOWN,
+    'ACCOUNT': UNFOLD_ACCOUNT,
     'SHOW_BACK_BUTTON': True,
     'DASHBOARD_CALLBACK': 'core.checks.dashboard_callback',
     'TABS': 'core.admin.tabs.onglets_annees',
@@ -175,6 +184,7 @@ UNFOLD_VIALE = {
     'SITE_HEADER': 'Viale — Gestion des séjours',
     'SITE_SYMBOL': 'home',
     'SITE_DROPDOWN': UNFOLD_SITE_DROPDOWN,
+    'ACCOUNT': UNFOLD_ACCOUNT,
     'SHOW_BACK_BUTTON': True,
     'DASHBOARD_CALLBACK': 'viale_manager.dashboard.dashboard_callback',
     'SIDEBAR': {
