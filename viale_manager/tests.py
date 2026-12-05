@@ -1454,3 +1454,10 @@ class DemandesAValiderTests(TestCase):
         self.non_demande.refresh_from_db()
         self.assertFalse(self.non_demande.confirmed)
         self.assertEqual(mail.outbox, [])
+
+    def test_fiche_confirme_en_lecture_seule_et_lien_vers_le_tableau(self):
+        page = self.fiche(self.demande)
+        self.assertNotIn('confirmed', page.context['adminform'].form.fields)
+        self.assertIn('room', page.context['adminform'].form.fields)
+        placement = reverse('viale_manager:viale_manager_placement', args=[self.demande.id])
+        self.assertContains(page, f'href="{placement}?next=')

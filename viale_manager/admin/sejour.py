@@ -183,6 +183,22 @@ class SejourAdmin(ModelAdmin):
             exclude = [*exclude, 'remove_from_stats']
         return exclude
 
+    def get_readonly_fields(self, request, obj=None):
+        # Une fois le séjour créé, la confirmation passe par « Valider la demande ».
+        return [*self.readonly_fields, 'confirmed'] if obj else self.readonly_fields
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        form = super().get_form(request, obj, change=change, **kwargs)
+        if obj and 'room' in form.base_fields:
+            fiche = reverse('viale_manager:viale_manager_sejours_change', args=[obj.pk])
+            url = reverse('viale_manager:viale_manager_placement', args=[obj.pk])
+            form.base_fields['room'].help_text = format_html(
+                '<a href="{}?{}" class="text-primary-600 dark:text-primary-500 underline font-medium">'
+                'Voir les occupants de chaque chambre et choisir dans le tableau</a>',
+                url, urlencode({'next': fiche}),
+            )
+        return form
+
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         if 'periode' not in request.GET:
