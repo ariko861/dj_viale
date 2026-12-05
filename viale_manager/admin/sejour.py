@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
+from unfold.enums import ActionVariant
 from unfold.forms import BaseDialogForm
 from unfold.sections import TemplateSection
 
@@ -101,6 +102,7 @@ class SejourAdmin(ModelAdmin):
 
     @action(
         description='Valider la demande', icon='check_circle', permissions=['valider_demande'],
+        variant=ActionVariant.SUCCESS,
         dialog={'title': 'Valider la demande de séjour',
                 'description': 'Le séjour est confirmé et le visiteur reçoit un email de confirmation.',
                 'form_class': BaseDialogForm, 'form_submit_text': 'Valider'},
@@ -116,6 +118,7 @@ class SejourAdmin(ModelAdmin):
 
     @action(
         description='Refuser la demande', icon='block', permissions=['refuser_demande'],
+        variant=ActionVariant.DANGER,
         dialog={'title': 'Refuser la demande de séjour',
                 'description': 'Le visiteur reçoit un email de refus, puis la demande est supprimée.',
                 'form_class': SejourRefusDialogForm, 'form_submit_text': 'Refuser'},
