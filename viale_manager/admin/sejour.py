@@ -40,7 +40,7 @@ class PeriodeSejourFilter(admin.SimpleListFilter):
 
     def queryset(self, request, queryset):
         match self.value():
-            case 'demandes':  return queryset.actifs().filter(confirmed=False)
+            case 'demandes':  return queryset.demandes()
             case 'presents':  return queryset.presents()
             case 'arrivent':  return queryset.arrivent_aujourd_hui()
             case 'partent':   return queryset.partent_aujourd_hui()
@@ -66,14 +66,15 @@ class SejourAdmin(ModelAdmin):
     list_sections = [ReservationSection]
     change_list_template = 'viale_manager/admin/sejours_change_list.html'
 
-    actions_row = ['action_valider', 'action_refuser', 'action_placer', 'action_edit_dates', 'action_add_break',
+    actions_detail = ['action_valider', 'action_refuser']
+    actions_row = ['action_placer', 'action_edit_dates', 'action_add_break',
                    'action_cancel']
     actions = ['valider_demandes']
 
     @admin.action(description='Valider les demandes sélectionnées', permissions=['change'])
     def valider_demandes(self, request, queryset):
         """Confirme les séjours non confirmés et prévient chaque visiteur par email."""
-        demandes = list(queryset.filter(confirmed=False).select_related('visitor', 'reservation'))
+        demandes = list(queryset.filter(demande=True, confirmed=False).select_related('visitor', 'reservation'))
         for sejour in demandes:
             sejour.confirmed = True
             sejour.save(update_fields=['confirmed', 'updated_at'])
@@ -88,45 +89,47 @@ class SejourAdmin(ModelAdmin):
         url = request.headers.get('Referer') or reverse('viale_manager:viale_manager_sejours_changelist')
         return HttpResponse(headers={'HX-Redirect': url})
 
-    def _demande(self, request, object_id):
-        """Le séjour s'il attend encore une validation ; sinon ``None``, avec un message."""
-        sejour = Sejours.objects.select_related('visitor', 'reservation').get(pk=object_id)
-        if sejour.confirmed:
-            messages.warning(request, f"Le séjour de {sejour.visitor} est déjà confirmé : il n'y a rien à valider ni à refuser.")
-            return None
-        return sejour
+    def _demande_en_attente(self, object_id):
+        return object_id is not None and Sejours.objects.filter(pk=object_id, demande=True, confirmed=False).exists()
+
+    def has_valider_demande_permission(self, request, object_id=None):
+        """Seulement sur la fiche d'une demande d'auto-enregistrement pas encore confirmée."""
+        return self.has_change_permission(request) and self._demande_en_attente(object_id)
+
+    def has_refuser_demande_permission(self, request, object_id=None):
+        return self.has_delete_permission(request) and self._demande_en_attente(object_id)
 
     @action(
-        description='Valider la demande', icon='check_circle', permissions=['change'],
+        description='Valider la demande', icon='check_circle', permissions=['valider_demande'],
         dialog={'title': 'Valider la demande de séjour',
                 'description': 'Le séjour est confirmé et le visiteur reçoit un email de confirmation.',
                 'form_class': BaseDialogForm, 'form_submit_text': 'Valider'},
     )
     def action_valider(self, request, form, object_id):
-        sejour = self._demande(request, object_id)
-        if sejour:
-            sejour.confirmed = True
-            sejour.save(update_fields=['confirmed', 'updated_at'])
-            send_sejour_valide(request, sejour)
-            messages.success(request, f'Demande de {sejour.visitor} validée : le visiteur est prévenu par email.')
-        return self._back_to_list(request)
+        sejour = Sejours.objects.select_related('visitor', 'reservation').get(pk=object_id)
+        sejour.confirmed = True
+        sejour.save(update_fields=['confirmed', 'updated_at'])
+        send_sejour_valide(request, sejour)
+        messages.success(request, f'Demande de {sejour.visitor} validée : le visiteur est prévenu par email.')
+        url = reverse('viale_manager:viale_manager_sejours_change', args=[object_id])
+        return HttpResponse(headers={'HX-Redirect': url})
 
     @action(
-        description='Refuser la demande', icon='block', permissions=['delete'],
+        description='Refuser la demande', icon='block', permissions=['refuser_demande'],
         dialog={'title': 'Refuser la demande de séjour',
                 'description': 'Le visiteur reçoit un email de refus, puis la demande est supprimée.',
                 'form_class': SejourRefusDialogForm, 'form_submit_text': 'Refuser'},
     )
     def action_refuser(self, request, form, object_id):
-        sejour = self._demande(request, object_id)
-        if sejour:
-            send_demande_refusee(request, sejour, form.cleaned_data['motif'])
-            reservation = sejour.reservation
-            sejour.delete()
-            if not Sejours.objects.filter(reservation=reservation).exists():
-                reservation.delete()
-            messages.warning(request, f'Demande de {sejour.visitor} refusée : le visiteur est prévenu par email.')
-        return self._back_to_list(request)
+        sejour = Sejours.objects.select_related('visitor', 'reservation').get(pk=object_id)
+        send_demande_refusee(request, sejour, form.cleaned_data['motif'])
+        reservation = sejour.reservation
+        sejour.delete()
+        if not Sejours.objects.filter(reservation=reservation).exists():
+            reservation.delete()
+        messages.warning(request, f'Demande de {sejour.visitor} refusée : le visiteur est prévenu par email.')
+        url = reverse('viale_manager:viale_manager_sejours_changelist') + '?periode=demandes'
+        return HttpResponse(headers={'HX-Redirect': url})
 
     @action(description='Placer en chambre', icon='bed', permissions=['change'])
     def action_placer(self, request, object_id):

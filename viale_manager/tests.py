@@ -1386,6 +1386,11 @@ class DemandesAValiderTests(TestCase):
             reservation=_reservation(), visitor=Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=False),
             arrival_date=self.d, departure_date=self.d + timedelta(days=2), confirmed=True,
         )
+        # Non confirmé mais saisi par l'accueil : ce n'est pas une demande.
+        self.non_demande = Sejours.objects.create(
+            reservation=_reservation(), visitor=Visitors.objects.create(nom='Durand', prenom='Luc', confirmed=False),
+            arrival_date=self.d, departure_date=self.d + timedelta(days=2), confirmed=False,
+        )
         self.mail_viale = next(m for m in mail.outbox if m.to == ['accueil@viale.test'])
         mail.outbox.clear()
         self.client.force_login(User.objects.create_superuser(username='admin', password='x'))
@@ -1393,7 +1398,11 @@ class DemandesAValiderTests(TestCase):
 
     def action(self, nom, sejour, **data):
         url = reverse(f'viale_manager:viale_manager_sejours_action_{nom}', args=[sejour.id])
-        return self.client.post(url, {'_form_submitted': 'on', **data}, headers={'Referer': self.liste})
+        fiche = reverse('viale_manager:viale_manager_sejours_change', args=[sejour.id])
+        return self.client.post(url, {'_form_submitted': 'on', **data}, headers={'Referer': fiche})
+
+    def fiche(self, sejour):
+        return self.client.get(reverse('viale_manager:viale_manager_sejours_change', args=[sejour.id]))
 
     def test_filtre_et_encadre(self):
         resp = self.client.get(self.liste + '?periode=demandes')
@@ -1412,7 +1421,8 @@ class DemandesAValiderTests(TestCase):
 
     def test_valider_une_demande(self):
         resp = self.action('valider', self.demande)
-        self.assertIn('HX-Redirect', resp.headers)
+        self.assertEqual(resp.headers['HX-Redirect'],
+                         reverse('viale_manager:viale_manager_sejours_change', args=[self.demande.id]))
         self.demande.refresh_from_db()
         self.assertTrue(self.demande.confirmed)
         self.assertEqual([m.to for m in mail.outbox], [['jean@example.com']])
@@ -1421,15 +1431,26 @@ class DemandesAValiderTests(TestCase):
     def test_refuser_une_demande(self):
         reservation_id = self.demande.reservation_id
         resp = self.action('refuser', self.demande, motif='Complet pour un groupe.')
-        self.assertIn('HX-Redirect', resp.headers)
+        self.assertEqual(resp.headers['HX-Redirect'], self.liste + '?periode=demandes')
         self.assertFalse(Sejours.objects.filter(pk=self.demande.pk).exists())
         self.assertFalse(Reservations.objects.filter(pk=reservation_id).exists())
         self.assertEqual([m.to for m in mail.outbox], [['jean@example.com']])
         self.assertIn('refusée', mail.outbox[0].subject)
         self.assertIn('Complet pour un groupe.', mail.outbox[0].body)
 
-    def test_actions_sans_effet_sur_un_sejour_confirme(self):
-        self.action('valider', self.confirme)
-        self.action('refuser', self.confirme)
+    def test_actions_sur_la_fiche_d_une_demande_seulement(self):
+        self.assertContains(self.fiche(self.demande), 'Valider la demande')
+        self.assertContains(self.fiche(self.demande), 'Refuser la demande')
+        for sejour in (self.confirme, self.non_demande):
+            self.assertNotContains(self.fiche(sejour), 'Valider la demande')
+            self.assertNotContains(self.fiche(sejour), 'Refuser la demande')
+        self.assertNotContains(self.client.get(self.liste), 'action_valider')
+
+    def test_actions_refusees_hors_demande(self):
+        for sejour in (self.confirme, self.non_demande):
+            self.action('valider', sejour)
+            self.action('refuser', sejour)
         self.assertTrue(Sejours.objects.filter(pk=self.confirme.pk).exists())
+        self.non_demande.refresh_from_db()
+        self.assertFalse(self.non_demande.confirmed)
         self.assertEqual(mail.outbox, [])

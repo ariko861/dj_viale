@@ -13,6 +13,10 @@ class SejoursQuerySet(models.QuerySet):
             models.Q(departure_date__gte=today) | models.Q(departure_date__isnull=True)
         )
 
+    def demandes(self):
+        """Demandes d'auto-enregistrement non terminées qui attendent la validation de l'accueil."""
+        return self.actifs().filter(demande=True, confirmed=False)
+
     def presents(self):
         """Séjours en cours aujourd'hui."""
         today = date.today()
@@ -58,6 +62,10 @@ class Sejours(models.Model):
     )
 
     confirmed = models.BooleanField(verbose_name="confirmé", default=False)
+    demande = models.BooleanField(
+        'demande du visiteur', default=False, editable=False,
+        help_text="Séjour enregistré par le visiteur depuis son compte (auto-enregistrement).",
+    )
     remove_from_stats = models.BooleanField(verbose_name="retirer des statistiques", default=False)
     arrival_date = models.DateField(verbose_name="date d'arrivée")
     departure_date = models.DateField(blank=True, null=True, verbose_name="date de départ")

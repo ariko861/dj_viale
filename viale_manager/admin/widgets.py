@@ -142,7 +142,7 @@ def demandes_widget_context(request):
 
     if not request.user.has_perm('viale_manager.view_sejours'):
         return {}
-    nombre = Sejours.objects.actifs().filter(confirmed=False).count()
+    nombre = Sejours.objects.demandes().count()
     if not nombre:
         return {}
     return {'demandes_widget': {

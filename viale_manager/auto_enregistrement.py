@@ -68,5 +68,5 @@ def enregistrer(visitor, arrivee, depart, profile, remarques):
         return Sejours.objects.create(
             reservation=reservation, visitor=visitor, arrival_date=arrivee, departure_date=depart,
             price=profile.price, confirmed=not config.VIALE_AUTO_ENREGISTREMENT_VALIDATION,
-            remove_from_stats=False,
+            remove_from_stats=False, demande=True,
         )
