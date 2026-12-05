@@ -18,7 +18,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
-from core.mfa import code_email, connexion_admin
+from core.mfa import connexion_admin
 from viale_manager.admin import viale_admin
 from viale_manager.views.accueil import accueil
 
@@ -28,7 +28,6 @@ viale_admin.login = connexion_admin(viale_admin.login)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('auth/2fa/email/', code_email, name='mfa_code_email'),
     path('auth/', include('allauth.urls')),
     path('hijack/', include('hijack.urls')),
     path('accueil/', viale_admin.urls),

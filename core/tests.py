@@ -711,7 +711,6 @@ class MfaStaffTests(TestCase):
         from django.core import mail
 
         self.staff.email = 'equipe@example.com'
-        self.staff.code_email_actif = True
         self.staff.save()
         resp = self.connecter('equipe')
         self.assertRedirects(resp, '/auth/login/code/confirm/', fetch_redirect_response=False)
@@ -722,47 +721,17 @@ class MfaStaffTests(TestCase):
         self.client.post('/auth/login/code/confirm/', {'code': code})
         self.assertEqual(self.client.get('/admin/').status_code, 200)
         # Pas d'obligation de configurer une application : le code par email suffit.
-        self.assertContains(self.client.get('/auth/2fa/'), 'Actif : un code est envoyé à equipe@example.com')
+        self.assertContains(self.client.get('/auth/2fa/'), 'un code vous est envoyé par email')
 
     def test_pas_de_code_par_email_avec_une_application(self):
         self.staff.email = 'equipe@example.com'
-        self.staff.code_email_actif = True
         self.staff.save()
         secret = self.activer_totp(self.staff)
         self.connecter('equipe', secret)
         self.assertEqual(self.client.get('/admin/').status_code, 200)
 
-    def test_activer_le_code_par_email(self):
-        import re
-
-        from django.core import mail
-
-        self.staff.email = 'equipe@example.com'
-        self.staff.save()
-        # Une adresse email ne suffit pas : le code par email est une méthode à choisir.
-        self.connecter('equipe')
-        self.assertRedirects(self.client.get('/admin/'), '/auth/2fa/', fetch_redirect_response=False)
-
-        self.assertEqual(self.client.get('/auth/2fa/email/').status_code, 200)
-        self.client.post('/auth/2fa/email/', {'action': 'envoyer'})
-        self.assertEqual(mail.outbox[-1].to, ['equipe@example.com'])
-        code = re.search(r'^(\d{6})$', mail.outbox[-1].body, re.MULTILINE).group(1)
-        mauvais = '000000' if code != '000000' else '111111'
-        self.assertContains(self.client.post('/auth/2fa/email/', {'action': 'confirmer', 'code': mauvais}), 'Code incorrect.')
-
-        resp = self.client.post('/auth/2fa/email/', {'action': 'confirmer', 'code': code})
-        self.assertRedirects(resp, '/auth/2fa/', fetch_redirect_response=False)
-        self.staff.refresh_from_db()
-        self.assertTrue(self.staff.code_email_actif)
-        self.assertEqual(self.client.get('/admin/').status_code, 200)
-
-        self.client.post('/auth/2fa/email/', {'action': 'desactiver'})
-        self.staff.refresh_from_db()
-        self.assertFalse(self.staff.code_email_actif)
-
     def test_session_sans_code_email_deconnectee(self):
         self.staff.email = 'equipe@example.com'
-        self.staff.code_email_actif = True
         self.staff.save()
         self.client.force_login(self.staff)
         self.assertRedirects(self.client.get('/admin/'), '/auth/login/?next=/admin/', fetch_redirect_response=False)

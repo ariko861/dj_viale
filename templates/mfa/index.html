@@ -1,159 +1,20 @@
-{% extends "mfa/base_manage.html" %}
-{% comment %}Copie de la page d'allauth : explication des méthodes et option « code par email » (core.mfa).{% endcomment %}
+{% extends "mfa/index.html" %}
+{% comment %}Page d'allauth, précédée d'une explication des méthodes en termes simples.{% endcomment %}
 {% load allauth %}
-{% load i18n %}
-{% block head_title %}
-    {% trans "Two-Factor Authentication" %}
-{% endblock head_title %}
 {% block content %}
-    {% element h1 tags="mfa,index" %}
-        Sécuriser votre connexion
-    {% endelement %}
+    {% element h1 %}Sécuriser votre connexion{% endelement %}
     {% element p %}
-        Pour protéger l'accès à l'application, l'équipe confirme son identité à chaque connexion,
-        après le mot de passe. Choisissez au moins une méthode :
+        Pour protéger l'accès à l'application, l'équipe confirme son identité à chaque connexion, après le mot de passe.
+        {% if user.email and not is_mfa_enabled %}
+            Par défaut, un code vous est envoyé par email ({{ user.email }}).
+            Pour ne plus attendre l'email, vous pouvez activer l'une des méthodes ci-dessous.
+        {% elif not is_mfa_enabled %}
+            Votre compte n'a pas d'adresse email pour recevoir un code : activez l'une des méthodes ci-dessous.
+        {% endif %}
     {% endelement %}
     <ul class="mb-4 pl-5" style="list-style: disc">
-        <li class="mb-2"><strong>Code par email</strong> : un code vous est envoyé par email ; le plus simple, mais il faut attendre l'email.</li>
         <li class="mb-2"><strong>Application d'authentification</strong> : une application sur votre téléphone (Google Authenticator, Microsoft Authenticator…) affiche un code à 6 chiffres qui change toutes les 30 secondes.</li>
         <li><strong>Clé d'accès (passkey)</strong> : votre téléphone ou votre ordinateur vous reconnaît par empreinte digitale, visage ou code PIN, sans code à recopier.</li>
     </ul>
-    {% element panel %}
-        {% slot title %}
-            Code par email
-        {% endslot %}
-        {% slot body %}
-            {% element p %}
-                {% if not user.email %}
-                    Aucune adresse email n'est associée à votre compte.
-                {% elif user.code_email_actif and is_mfa_enabled %}
-                    Actif, mais pas utilisé : votre application ou votre clé d'accès le remplace.
-                {% elif user.code_email_actif %}
-                    Actif : un code est envoyé à {{ user.email }} à chaque connexion.
-                {% else %}
-                    Non activé.
-                {% endif %}
-            {% endelement %}
-        {% endslot %}
-        {% if user.email %}
-            {% slot actions %}
-                {% url 'mfa_code_email' as code_email_url %}
-                {% if user.code_email_actif %}
-                    {% element button href=code_email_url tags="danger,panel" %}
-                        Désactiver
-                    {% endelement %}
-                {% else %}
-                    {% element button href=code_email_url tags="panel" %}
-                        Activer
-                    {% endelement %}
-                {% endif %}
-            {% endslot %}
-        {% endif %}
-    {% endelement %}
-    {% if "totp" in MFA_SUPPORTED_TYPES %}
-        {% element panel %}
-            {% slot title %}
-                {% translate "Authenticator App" %}
-            {% endslot %}
-            {% slot body %}
-                {% if authenticators.totp %}
-                    {% element p %}
-                        {% translate "Authentication using an authenticator app is active." %}
-                    {% endelement %}
-                {% else %}
-                    {% element p %}
-                        {% translate "An authenticator app is not active." %}
-                    {% endelement %}
-                {% endif %}
-            {% endslot %}
-            {% slot actions %}
-                {% url 'mfa_deactivate_totp' as deactivate_url %}
-                {% url 'mfa_activate_totp' as activate_url %}
-                {% if authenticators.totp %}
-                    {% element button href=deactivate_url tags="danger,delete,panel" %}
-                        {% translate "Deactivate" %}
-                    {% endelement %}
-                {% else %}
-                    {% element button href=activate_url tags="panel" %}
-                        {% translate "Activate" %}
-                    {% endelement %}
-                {% endif %}
-            {% endslot %}
-        {% endelement %}
-    {% endif %}
-    {% if "webauthn" in MFA_SUPPORTED_TYPES %}
-        {% element panel %}
-            {% slot title %}
-                {% translate "Security Keys" %}
-            {% endslot %}
-            {% slot body %}
-                {% if authenticators.webauthn|length %}
-                    {% element p %}
-                        {% blocktranslate count count=authenticators.webauthn|length %}You have added {{ count }} security key.{% plural %}You have added {{ count }} security keys.{% endblocktranslate %}
-                    {% endelement %}
-                {% else %}
-                    {% element p %}
-                        {% translate "No security keys have been added." %}
-                    {% endelement %}
-                {% endif %}
-            {% endslot %}
-            {% slot actions %}
-                {% if authenticators.webauthn|length %}
-                    {% url 'mfa_list_webauthn' as webauthn_list_url %}
-                    {% element button href=webauthn_list_url %}
-                        {% translate "Manage" %}
-                    {% endelement %}
-                {% else %}
-                    {% url 'mfa_add_webauthn' as webauthn_add_url %}
-                    {% element button href=webauthn_add_url %}
-                        {% translate "Add" %}
-                    {% endelement %}
-                {% endif %}
-            {% endslot %}
-        {% endelement %}
-    {% endif %}
-    {% if "recovery_codes" in MFA_SUPPORTED_TYPES %}
-        {% with total_count=authenticators.recovery_codes.generate_codes|length unused_count=authenticators.recovery_codes.get_unused_codes|length %}
-            {% element panel %}
-                {% slot title %}
-                    {% translate "Recovery Codes" %}
-                {% endslot %}
-                {% slot body %}
-                    {% if authenticators.recovery_codes %}
-                        {% element p %}
-                            {% blocktranslate count unused_count=unused_count %}There is {{ unused_count }} out of {{ total_count }} recovery codes available.{% plural %}There are {{ unused_count }} out of {{ total_count }} recovery codes available.{% endblocktranslate %}
-                        {% endelement %}
-                    {% else %}
-                        {% element p %}
-                            {% translate "No recovery codes set up." %}
-                        {% endelement %}
-                    {% endif %}
-                {% endslot %}
-                {% if is_mfa_enabled %}
-                    {% if authenticators.recovery_codes %}
-                        {% if unused_count > 0 and not MFA_RECOVERY_CODES_SHOW_ONCE %}
-                            {% slot actions %}
-                                {% url 'mfa_view_recovery_codes' as view_url %}
-                                {% element button href=view_url tags="panel" %}
-                                    {% translate "View" %}
-                                {% endelement %}
-                            {% endslot %}
-                            {% slot actions %}
-                                {% url 'mfa_download_recovery_codes' as download_url %}
-                                {% element button href=download_url tags="secondary,panel" %}
-                                    {% translate "Download" %}
-                                {% endelement %}
-                            {% endslot %}
-                        {% endif %}
-                    {% endif %}
-                    {% slot actions %}
-                        {% url 'mfa_generate_recovery_codes' as generate_url %}
-                        {% element button href=generate_url tags="secondary,panel" %}
-                            {% translate "Generate" %}
-                        {% endelement %}
-                    {% endslot %}
-                {% endif %}
-            {% endelement %}
-        {% endwith %}
-    {% endif %}
+    {{ block.super }}
 {% endblock content %}
