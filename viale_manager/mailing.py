@@ -209,7 +209,11 @@ def send_message(emails, sujet, message):
 
 def _email_visiteur(sejour):
     """Adresse du visiteur lui-même : sa fiche, sinon son compte."""
-    visitor = sejour.visitor
+    return email_de(sejour.visitor)
+
+
+def email_de(visitor):
+    """Adresse d'un visiteur : sa fiche, sinon son compte."""
     return visitor.email or (visitor.user.email if visitor.user else None)
 
 
@@ -257,3 +261,21 @@ def send_sejour_annule(sejour, message=''):
     if email:
         _send_html('Votre séjour est annulé', 'viale_manager/mail/annulation_visiteur.html', context,
                    to=[email], reply_to=config.VIALE_EMAIL)
+
+
+def send_contact_croise(contact, nom_expediteur):
+    """Transmet le message d'un visiteur à une personne croisée, avec l'expéditeur en reply-to.
+
+    Lève l'exception en cas d'échec : le contact n'est alors pas enregistré.
+
+    :param contact: :class:`~viale_manager.models.ContactsCroises` (pas encore enregistré).
+    :param nom_expediteur: prénom et initiale du nom de l'expéditeur.
+    """
+    _send_html(
+        f'Message de {nom_expediteur}',
+        'viale_manager/mail/contact_croise.html',
+        {'contact': contact, 'nom_expediteur': nom_expediteur},
+        to=[email_de(contact.destinataire)],
+        reply_to=email_de(contact.expediteur),
+        silent=False,
+    )

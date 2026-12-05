@@ -5,7 +5,14 @@
 <h3 class="font-medium mb-2">Personnes présentes pendant votre séjour</h3>
 <ul class="divide-y divide-gray-100 text-sm mb-6">
   {% for personne in personnes %}
-  <li class="py-2">{{ personne }}</li>
+  <li class="py-2 flex items-center justify-between gap-4">
+    <span>{{ personne.nom }}</span>
+    {% if personne.contactee %}
+    <span class="text-gray-500">Message envoyé</span>
+    {% elif personne.contactable %}
+    <a href="{% url 'compte_contacter' sejour.pk personne.id %}" class="lien">Envoyer un message</a>
+    {% endif %}
+  </li>
   {% empty %}
   <li class="py-2 text-gray-500">Aucune autre personne enregistrée pendant ce séjour.</li>
   {% endfor %}

@@ -418,6 +418,8 @@ CONSTANCE_CONFIG = {
     'VIALE_LIEN_VALIDITE_JOURS': (60, "Durée de validité (jours) d'un lien de réservation non confirmé, à compter de sa création ou de son dernier envoi.", int),
     'VIALE_AUTO_ENREGISTREMENT_MAX_PRESENTS': (0, "Nombre maximal de personnes présentes, chaque nuit, pour qu'un visiteur puisse enregistrer lui-même son séjour (0 = auto-enregistrement fermé).", int),
     'VIALE_AUTO_ENREGISTREMENT_VALIDATION': (True, "Un séjour enregistré par un visiteur doit être validé par l'accueil avant d'être confirmé.", bool),
+    'VIALE_CONTACT_CROISES': (False, "Depuis un séjour passé, un visiteur peut écrire (via l'application, sans voir son adresse) à une personne croisée, une seule fois par personne.", bool),
+    'VIALE_CONTACT_CROISES_CONSERVATION_JOURS': (365, "Durée (jours) pendant laquelle le texte d'un message entre visiteurs est conservé, pour prévenir les abus ; ensuite il est effacé (commande purge_contacts_croises), seul reste le fait que l'un a écrit à l'autre.", int),
 }
 
 # Sections de la page de configuration : ASBL (core) et Viale (viale_manager).
@@ -426,6 +428,7 @@ CONSTANCE_CONFIG_FIELDSETS = {
     'Viale — coordonnées': ('VIALE_EMAIL', 'VIALE_TELEPHONE', 'VIALE_ADRESSE'),
     'Viale — réservations': ('VIALE_LIEN_VALIDITE_JOURS',),
     'Viale — auto-enregistrement': ('VIALE_AUTO_ENREGISTREMENT_MAX_PRESENTS', 'VIALE_AUTO_ENREGISTREMENT_VALIDATION'),
+    'Viale — comptes visiteurs': ('VIALE_CONTACT_CROISES', 'VIALE_CONTACT_CROISES_CONSERVATION_JOURS'),
 }
 
 # Email

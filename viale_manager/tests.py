@@ -1,3 +1,4 @@
+import io
 import json
 import uuid
 from datetime import date, timedelta
@@ -9,7 +10,7 @@ from django.urls import reverse
 
 from core.models import User
 from viale_manager.forms import ReservationLinkForm
-from viale_manager.models import Profiles, Reservations, Sejours, VisitorContacts, Visitors
+from viale_manager.models import ContactsCroises, Profiles, Reservations, Sejours, VisitorContacts, Visitors
 
 
 def _reservation(**kwargs):
@@ -1751,7 +1752,7 @@ class SejourPasseTests(TestCase):
                                visitor=self.personne('Groupe'), arrival_date=self.d, departure_date=self.d + timedelta(days=3))
 
         page = self.client.get(self.url)
-        self.assertEqual(page.context['personnes'], ['Avant M.', 'Double M.', 'Pendant M.', 'Reste M.'])
+        self.assertEqual([p['nom'] for p in page.context['personnes']], ['Avant M.', 'Double M.', 'Pendant M.', 'Reste M.'])
         self.assertNotContains(page, 'Martin')
         self.assertNotContains(page, 'Avant@example.com')
         self.assertNotContains(page, '0499')
@@ -1769,7 +1770,7 @@ class SejourPasseTests(TestCase):
             self.assertNotContains(page, "et d'autres personnes")
             self.ajouter(self.personne('Dora'), 1, 3)
             page = self.client.get(self.url)
-        self.assertEqual(page.context['personnes'], ['Anne M.', 'Bert M.', 'Carl M.'])
+        self.assertEqual([p['nom'] for p in page.context['personnes']], ['Anne M.', 'Bert M.', 'Carl M.'])
         self.assertContains(page, "et d'autres personnes")
 
     def test_seulement_ses_propres_sejours(self):
@@ -1781,3 +1782,92 @@ class SejourPasseTests(TestCase):
         self.client.logout()
         self.assertRedirects(self.client.get(self.url), f"{reverse('compte_connexion')}?next={self.url}",
                              fetch_redirect_response=False)
+
+
+@override_config(VIALE_CONTACT_CROISES=True)
+class ContactCroiseTests(TestCase):
+    """Depuis un séjour passé, le visiteur écrit une fois à une personne croisée, sans voir son adresse."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='jean@example.com', email='jean@example.com', password='x')
+        self.jean = Visitors.objects.create(nom='Dupont', prenom='Jean', confirmed=True, user=self.user)
+        self.anne = Visitors.objects.create(nom='Martin', prenom='Anne', email='anne@example.com', confirmed=True)
+        debut = date.today() - timedelta(days=30)
+        self.sejour = Sejours.objects.create(reservation=_reservation(), visitor=self.jean, confirmed=True,
+                                             arrival_date=debut, departure_date=debut + timedelta(days=5))
+        Sejours.objects.create(reservation=_reservation(), visitor=self.anne, confirmed=True,
+                               arrival_date=debut + timedelta(days=1), departure_date=debut + timedelta(days=3))
+        self.page = reverse('compte_sejour', args=[self.sejour.id])
+        self.url = reverse('compte_contacter', args=[self.sejour.id, self.anne.id])
+        self.client.force_login(self.user)
+
+    def test_envoi(self):
+        self.assertContains(self.client.get(self.page), f'href="{self.url}"')
+        with override_config(VIALE_CONTACT_CROISES_CONSERVATION_JOURS=90):
+            formulaire = self.client.get(self.url)
+        self.assertContains(formulaire, 'une copie de votre message')
+        self.assertContains(formulaire, 'effacé après 90 jours')
+        reponse = self.client.post(self.url, {'message': 'Bonjour Anne,\non se revoit ?'})
+        self.assertRedirects(reponse, self.page)
+        [envoye] = mail.outbox
+        self.assertEqual(envoye.to, ['anne@example.com'])
+        self.assertEqual(envoye.reply_to, ['jean@example.com'])
+        self.assertIn('Jean D.', envoye.subject)
+        self.assertIn('on se revoit ?', envoye.body)
+        self.assertNotIn('Dupont', envoye.body)
+        contact = ContactsCroises.objects.get()
+        self.assertEqual((contact.expediteur, contact.destinataire, contact.sejour), (self.jean, self.anne, self.sejour))
+        self.assertEqual(contact.message, 'Bonjour Anne,\non se revoit ?')
+
+    def test_une_seule_fois(self):
+        self.client.post(self.url, {'message': 'Bonjour'})
+        page = self.client.get(self.page)
+        self.assertNotContains(page, f'href="{self.url}"')
+        self.assertContains(page, 'Message envoyé')
+        self.assertRedirects(self.client.post(self.url, {'message': 'Encore'}), self.page)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(ContactsCroises.objects.count(), 1)
+
+    def test_message_obligatoire(self):
+        self.assertContains(self.client.post(self.url, {'message': '  '}), 'Écrivez un message')
+        self.assertFalse(mail.outbox)
+        self.assertFalse(ContactsCroises.objects.exists())
+
+    def test_echec_envoi_non_enregistre(self):
+        from unittest import mock
+        with mock.patch('viale_manager.views.compte.send_contact_croise', side_effect=OSError('panne')), \
+                self.assertLogs('viale_manager.views.compte', 'ERROR'):
+            reponse = self.client.post(self.url, {'message': 'Bonjour'})
+        self.assertContains(reponse, "n&#x27;a pas pu être envoyé")
+        self.assertFalse(ContactsCroises.objects.exists())
+
+    def test_seulement_les_personnes_croisees_joignables(self):
+        paul = Visitors.objects.create(nom='Durand', prenom='Paul', email='paul@example.com', confirmed=True)
+        self.assertEqual(self.client.get(reverse('compte_contacter', args=[self.sejour.id, paul.id])).status_code, 404)
+        self.anne.email = ''
+        self.anne.save()
+        self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    @override_config(VIALE_CONTACT_CROISES_CONSERVATION_JOURS=30)
+    def test_purge(self):
+        from django.core.management import call_command
+        from django.utils import timezone
+        paul = Visitors.objects.create(nom='Durand', prenom='Paul', email='paul@example.com', confirmed=True)
+        ancien = ContactsCroises.objects.create(expediteur=self.jean, destinataire=self.anne, message='Vieux')
+        recent = ContactsCroises.objects.create(expediteur=self.jean, destinataire=paul, message='Récent')
+        ContactsCroises.objects.filter(pk=ancien.pk).update(created_at=timezone.now() - timedelta(days=31))
+        call_command('purge_contacts_croises', '--dry-run', stdout=io.StringIO())
+        self.assertEqual(ContactsCroises.objects.get(pk=ancien.pk).message, 'Vieux')
+        call_command('purge_contacts_croises', stdout=io.StringIO())
+        self.assertEqual(ContactsCroises.objects.get(pk=ancien.pk).message, '')
+        self.assertEqual(ContactsCroises.objects.get(pk=recent.pk).message, 'Récent')
+        # La ligne reste : toujours pas de deuxième message.
+        self.assertRedirects(self.client.post(self.url, {'message': 'Encore'}), self.page)
+        self.assertFalse(mail.outbox)
+
+    def test_desactive(self):
+        with override_config(VIALE_CONTACT_CROISES=False):
+            self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
+            self.assertEqual(self.client.get(self.url).status_code, 404)
+

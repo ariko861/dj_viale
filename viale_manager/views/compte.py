@@ -4,6 +4,7 @@ Seules changent la sélection des comptes (emails de visiteurs, cf.
 :class:`~viale_manager.forms.InscriptionForm`) et la confirmation, qui active
 le compte et le lie à une fiche (cf. :class:`~viale_manager.forms.ActivationForm`).
 """
+import logging
 from datetime import date
 
 from constance import config
@@ -11,14 +12,20 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 
 from viale_manager.auto_enregistrement import LimiteAtteinte, enregistrer
 from viale_manager.forms import ActivationForm, AutoEnregistrementForm, ChangementDatesForm, ConnexionForm, InscriptionForm
-from viale_manager.mailing import send_auto_enregistrement, send_changement_dates_demande, send_sejour_annule
-from viale_manager.models import Sejours, Visitors
+from viale_manager.mailing import (
+    email_de, send_auto_enregistrement, send_changement_dates_demande, send_contact_croise, send_sejour_annule,
+)
+from viale_manager.models import ContactsCroises, Sejours, Visitors
+
+logger = logging.getLogger(__name__)
 
 
 class InscriptionView(auth_views.PasswordResetView):
@@ -145,31 +152,102 @@ def changer_dates(request, pk):
 LIMITE_PERSONNES_CROISEES = 200
 
 
+def _sejour_passe(request, pk):
+    """Séjour terminé du visiteur connecté, sinon 403 (pas de fiche) ou 404."""
+    visitor = getattr(request.user, 'visiteur', None)
+    if visitor is None:
+        raise PermissionDenied
+    return get_object_or_404(Sejours.objects.select_related('visitor__user'),
+                             pk=pk, visitor=visitor, departure_date__lt=date.today())
+
+
+def _personnes_croisees(sejour):
+    """Visiteurs croisés pendant ``sejour``, triés par prénom puis nom.
+
+    Croisée : un séjour confirmé d'une autre personne partage au moins une nuit
+    avec celui-ci (nuit du jour ``d`` : arrivée <= d < départ). Les réservations
+    de groupe sont masquées : leurs fiches portent le nom du groupe.
+    """
+    autres = (
+        Sejours.objects.filter(confirmed=True, reservation__groupe=False, arrival_date__lt=sejour.departure_date)
+        .filter(Q(departure_date__gt=sejour.arrival_date) | Q(departure_date__isnull=True))
+        .exclude(visitor=sejour.visitor)
+    )
+    return (Visitors.objects.filter(pk__in=autres.values('visitor'), deleted_at__isnull=True)
+            .select_related('user').order_by('prenom', 'nom'))
+
+
+def _nom_court(visitor):
+    """Prénom et initiale du nom, seul nom montré aux autres visiteurs."""
+    nom = visitor.nom.strip()
+    return f'{visitor.prenom} {nom[:1].upper()}.' if nom else visitor.prenom
+
+
 @login_required(login_url=reverse_lazy('compte_connexion'))
 def sejour_passe(request, pk):
     """Séjour terminé du visiteur connecté, avec les personnes croisées (prénom et initiale du nom).
 
-    Croisée : un séjour confirmé d'une autre personne partage au moins une nuit
-    avec celui-ci (nuit du jour ``d`` : arrivée <= d < départ). Les réservations
-    de groupe sont masquées : leurs fiches portent le nom du groupe. Au-delà de
-    ``LIMITE_PERSONNES_CROISEES`` personnes, la liste est tronquée et ``autres`` le signale.
+    Au-delà de ``LIMITE_PERSONNES_CROISEES`` personnes, la liste est tronquée et
+    ``autres`` le signale. Avec ``VIALE_CONTACT_CROISES``, chaque personne joignable
+    par email peut recevoir un message, une seule fois.
     """
-    visitor = getattr(request.user, 'visiteur', None)
-    if visitor is None:
-        raise PermissionDenied
-    sejour = get_object_or_404(Sejours, pk=pk, visitor=visitor, departure_date__lt=date.today())
-    autres = (
-        Sejours.objects.filter(confirmed=True, reservation__groupe=False, arrival_date__lt=sejour.departure_date)
-        .filter(Q(departure_date__gt=sejour.arrival_date) | Q(departure_date__isnull=True))
-        .exclude(visitor=visitor)
-    )
+    sejour = _sejour_passe(request, pk)
+    croisees = list(_personnes_croisees(sejour)[:LIMITE_PERSONNES_CROISEES + 1])
+    contact = config.VIALE_CONTACT_CROISES
+    contactees = set(
+        ContactsCroises.objects.filter(expediteur=sejour.visitor).values_list('destinataire', flat=True)
+    ) if contact else set()
     personnes = [
-        f'{prenom} {nom.strip()[:1].upper()}.' if nom.strip() else prenom
-        for prenom, nom in Visitors.objects.filter(pk__in=autres.values('visitor'), deleted_at__isnull=True)
-        .order_by('prenom', 'nom').values_list('prenom', 'nom')[:LIMITE_PERSONNES_CROISEES + 1]
+        {'id': v.id, 'nom': _nom_court(v),
+         'contactable': contact and bool(email_de(v)), 'contactee': v.id in contactees}
+        for v in croisees[:LIMITE_PERSONNES_CROISEES]
     ]
     return render(request, 'viale_manager/compte/sejour_passe.html', {
         'sejour': sejour,
-        'personnes': personnes[:LIMITE_PERSONNES_CROISEES],
-        'autres': len(personnes) > LIMITE_PERSONNES_CROISEES,
+        'personnes': personnes,
+        'autres': len(croisees) > LIMITE_PERSONNES_CROISEES,
+    })
+
+
+@login_required(login_url=reverse_lazy('compte_connexion'))
+def contacter(request, pk, visitor_pk):
+    """Le visiteur écrit à une personne croisée pendant ``pk`` : l'email part avec lui en reply-to.
+
+    Activé par ``VIALE_CONTACT_CROISES``. Une seule fois par destinataire ; le
+    contact n'est enregistré que si l'email est parti.
+    """
+    if not config.VIALE_CONTACT_CROISES:
+        raise Http404
+    sejour = _sejour_passe(request, pk)
+    destinataire = get_object_or_404(_personnes_croisees(sejour), pk=visitor_pk)
+    if not email_de(destinataire):
+        raise Http404
+    nom = _nom_court(destinataire)
+    if ContactsCroises.objects.filter(expediteur=sejour.visitor, destinataire=destinataire).exists():
+        messages.info(request, f'Vous avez déjà écrit à {nom}.')
+        return redirect('compte_sejour', pk=sejour.pk)
+    message = request.POST.get('message', '').strip()
+    erreur = None
+    if request.method == 'POST':
+        if not message:
+            erreur = 'Écrivez un message.'
+        else:
+            contact = ContactsCroises(expediteur=sejour.visitor, destinataire=destinataire,
+                                      sejour=sejour, message=message)
+            try:
+                with transaction.atomic():
+                    contact.save()
+                    send_contact_croise(contact, _nom_court(sejour.visitor))
+            except IntegrityError:
+                messages.info(request, f'Vous avez déjà écrit à {nom}.')
+                return redirect('compte_sejour', pk=sejour.pk)
+            except Exception:
+                logger.exception("Échec de l'envoi d'un message entre visiteurs")
+                erreur = "Le message n'a pas pu être envoyé : réessayez plus tard."
+            else:
+                messages.success(request, f'Message envoyé à {nom}.')
+                return redirect('compte_sejour', pk=sejour.pk)
+    return render(request, 'viale_manager/compte/contacter.html', {
+        'sejour': sejour, 'nom': nom, 'message': message, 'erreur': erreur,
+        'conservation': config.VIALE_CONTACT_CROISES_CONSERVATION_JOURS,
     })

@@ -1,0 +1,28 @@
+{% extends "viale_manager/compte/base.html" %}
+{% block title %}Écrire à {{ nom }}{% endblock %}
+{% block heading %}Écrire à {{ nom }}{% endblock %}
+{% block content %}
+<p class="text-sm text-gray-600 mb-4">
+  Votre message est transmis par email à {{ nom }}, sans que vous voyiez son adresse.
+  Votre adresse email est jointe pour que {{ nom }} puisse vous répondre directement.
+</p>
+<p class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 mb-4 text-sm">
+  Vous ne pouvez écrire qu'<strong>une seule fois</strong> à chaque personne.
+</p>
+<p class="bg-gray-50 border border-gray-200 text-gray-700 rounded-lg p-3 mb-4 text-sm">
+  <strong>Protection des données :</strong> une copie de votre message (avec votre nom, celui du destinataire et la date d'envoi)
+  est conservée par la Viale, uniquement pour prévenir les abus. Le texte du message est effacé après {{ conservation }} jours ;
+  seul reste le fait que vous avez écrit à cette personne, afin que vous ne puissiez lui écrire qu'une fois.
+</p>
+<form method="post">{% csrf_token %}
+  <label class="block mb-4">
+    <span class="text-sm text-gray-600">Message</span>
+    <textarea name="message" rows="6" required class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2">{{ message }}</textarea>
+    {% if erreur %}<span class="block text-red-600 text-sm mt-1">{{ erreur }}</span>{% endif %}
+  </label>
+  <div class="flex items-center gap-4">
+    <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Envoyer</button>
+    <a href="{% url 'compte_sejour' sejour.pk %}" class="lien text-sm">Retour au séjour</a>
+  </div>
+</form>
+{% endblock %}

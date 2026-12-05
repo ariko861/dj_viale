@@ -1,5 +1,6 @@
 from .assignation_maisonnee import AssignationsMaisonnees
 from .auto_mail import AutoMails
+from .contact_croise import ContactsCroises
 from .house import Houses
 from .house_in_maisonnee_planning import HousesInMaisonneesPlanning
 from .maisonnees_planning import MaisonneesPlanning
