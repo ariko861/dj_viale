@@ -1601,6 +1601,26 @@ class ChangementDatesTests(TestCase):
         self.assertEqual(Sejours.objects.filter(visitor=self.jean).count(), 2)
         self.assertEqual(mail.outbox, [])
 
+    def test_annuler_le_sejour_d_un_autre_visiteur(self):
+        paul = Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=True,
+                                       user=User.objects.create_user(username='paul@example.com'))
+        # Même réservation : un proche ou un membre du groupe n'annule pas non plus.
+        Sejours.objects.create(reservation=self.sejour.reservation, visitor=paul, arrival_date=self.d)
+        self.client.force_login(paul.user)
+        self.assertEqual(self.client.get(reverse('compte_annuler', args=[self.sejour.id])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('compte_annuler', args=[self.sejour.id])).status_code, 404)
+        self.assertTrue(Sejours.objects.filter(pk=self.sejour.pk).exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_anonyme_renvoye_a_la_connexion(self):
+        self.client.logout()
+        for url in (self.url, reverse('compte_annuler', args=[self.sejour.id])):
+            self.assertRedirects(self.client.post(url), f"{reverse('compte_connexion')}?next={url}",
+                                 fetch_redirect_response=False)
+        self.sejour.refresh_from_db()
+        self.assertFalse(self.sejour.changement_en_attente)
+        self.assertEqual(mail.outbox, [])
+
     def test_boutons_seulement_avec_une_demande(self):
         self.client.force_login(User.objects.create_superuser(username='admin', password='x'))
         fiche = reverse('viale_manager:viale_manager_sejours_change', args=[self.sejour.id])
