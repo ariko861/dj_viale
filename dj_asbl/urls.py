@@ -14,17 +14,17 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
-from allauth.account.decorators import secure_admin_login
 from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
+from core.mfa import connexion_admin
 from viale_manager.admin import viale_admin
 from viale_manager.views.accueil import accueil
 
 # Connexion des admins via allauth, qui demande le second facteur.
-admin.site.login = secure_admin_login(admin.site.login)
-viale_admin.login = secure_admin_login(viale_admin.login)
+admin.site.login = connexion_admin(admin.site.login)
+viale_admin.login = connexion_admin(viale_admin.login)
 
 urlpatterns = [
     path('admin/', admin.site.urls),

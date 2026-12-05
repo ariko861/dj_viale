@@ -7,6 +7,8 @@ Une session staff n'est acceptée que si allauth y a consigné un second facteur
   visiteurs, session antérieure au MFA…) : il est déconnecté et renvoyé à la connexion ;
 - le staff qui n'en a pas encore est renvoyé vers la configuration du MFA.
 """
+from functools import wraps
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
@@ -15,6 +17,7 @@ from django.dispatch import receiver
 from django.shortcuts import redirect
 
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.decorators import secure_admin_login
 from allauth.account.authentication import get_authentication_records
 # Interne à allauth, mais seul moyen de consigner un second facteur prouvé hors de ses vues.
 from allauth.account.internal.flows.login import record_authentication
@@ -85,6 +88,25 @@ def consigner_mfa_au_retour_de_hijack(sender, hijacker, request, **kwargs):
     qui y était passé pour lancer le hijack."""
     if hijacker.is_staff:
         record_authentication(request, hijacker, 'mfa', hijack=True)
+
+
+def connexion_admin(login_view):
+    """Remplace la connexion d'un site d'admin par celle d'allauth (``secure_admin_login``).
+
+    Un utilisateur connecté hors équipe (visiteur) est déconnecté pour se connecter
+    avec un compte de l'équipe, au lieu du 403 d'allauth.
+    """
+    view = secure_admin_login(login_view)
+
+    @wraps(login_view)
+    def wrapper(request, *args, **kwargs):
+        user = request.user
+        if user.is_authenticated and not (user.is_active and user.is_staff):
+            logout(request)
+            messages.info(request, "Connectez-vous avec un compte de l'équipe.")
+        return view(request, *args, **kwargs)
+
+    return wrapper
 
 
 class AccountAdapter(DefaultAccountAdapter):

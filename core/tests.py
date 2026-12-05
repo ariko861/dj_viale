@@ -670,6 +670,14 @@ class MfaStaffTests(TestCase):
         resp = self.client.get('/accueil/login/?next=/accueil/')
         self.assertRedirects(resp, '/auth/login/?next=%2Faccueil%2F', fetch_redirect_response=False)
 
+    def test_visiteur_connecte_vers_l_espace_accueil(self):
+        # Lien « Espace accueil » de la page publique, avec une session de visiteur.
+        self.client.force_login(User.objects.create_user(username='jean@example.com', password='x'))
+        resp = self.client.get('/accueil/', follow=True)
+        self.assertRedirects(resp, '/auth/login/?next=%2Faccueil%2F')
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertContains(resp, 'Connectez-vous avec un compte de l&#x27;équipe.')
+
     def test_staff_sans_mfa_doit_le_configurer(self):
         self.connecter('equipe')
         self.assertRedirects(self.client.get('/admin/'), '/auth/2fa/', fetch_redirect_response=False)
