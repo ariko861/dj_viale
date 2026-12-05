@@ -1,0 +1,6 @@
+<h2>Demande de séjour refusée</h2>
+<p>Bonjour {{ sejour.visitor.prenom }},</p>
+<p>Votre demande de séjour à la Viale, du {{ sejour.arrival_date|date:"l j F Y" }} au {{ sejour.departure_date|date:"l j F Y" }}, n'a pas pu être acceptée.</p>
+{% if motif %}<p>Motif : {{ motif|linebreaksbr }}</p>{% endif %}
+<p>N'hésitez pas à répondre à cet email ou à contacter l'accueil pour trouver d'autres dates.</p>
+<p>Merci,<br>La Viale</p>

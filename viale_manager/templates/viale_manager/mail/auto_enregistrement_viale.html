@@ -6,5 +6,9 @@
   <li>Arrivée : {{ sejour.arrival_date|date:"l j F Y" }} — Départ : {{ sejour.departure_date|date:"l j F Y" }}</li>
   <li>Prix de la nuit : {{ sejour.price|default_if_none:"—" }} €</li>
 </ul>
-<p>{% if not sejour.confirmed %}Pour la valider : action « Valider les demandes sélectionnées » dans la liste des séjours, ou{% endif %}
-<a href="{{ admin_url }}">ouvrir le séjour</a> : {{ admin_url }}</p>
+{% if sejour.confirmed %}
+<p><a href="{{ admin_url }}">Ouvrir le séjour</a> : {{ admin_url }}</p>
+{% else %}
+<p>Pour la traiter : dans <a href="{{ demandes_url }}">les demandes à valider</a>, ouvrez le menu de la ligne puis choisissez « Valider la demande » ou « Refuser la demande ».</p>
+<p>{{ demandes_url }}</p>
+{% endif %}

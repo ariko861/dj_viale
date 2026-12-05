@@ -152,8 +152,11 @@ def send_auto_enregistrement(request, sejour):
         _send_html(
             'Demande de séjour à valider' if not sejour.confirmed else 'Séjour auto-enregistré',
             'viale_manager/mail/auto_enregistrement_viale.html',
-            {'sejour': sejour, 'admin_url': request.build_absolute_uri(
-                reverse('viale_manager:viale_manager_sejours_change', args=[sejour.id]))},
+            {'sejour': sejour,
+             'admin_url': request.build_absolute_uri(
+                 reverse('viale_manager:viale_manager_sejours_change', args=[sejour.id])),
+             'demandes_url': request.build_absolute_uri(
+                 reverse('viale_manager:viale_manager_sejours_changelist') + '?periode=demandes')},
             to=[config.VIALE_EMAIL],
             reply_to=sejour.reservation.contact_email,
         )
@@ -163,6 +166,20 @@ def send_auto_enregistrement(request, sejour):
 def send_sejour_valide(request, sejour):
     """Prévient le visiteur que l'accueil a validé le séjour qu'il avait demandé."""
     _auto_enregistrement_visiteur(request, sejour)
+
+
+def send_demande_refusee(request, sejour, motif):
+    """Prévient le visiteur que l'accueil a refusé le séjour qu'il avait demandé."""
+    email = sejour.reservation.contact_email
+    if not email:
+        return
+    _send_html(
+        'Demande de séjour refusée',
+        'viale_manager/mail/auto_enregistrement_refus.html',
+        {'sejour': sejour, 'motif': motif},
+        to=[email],
+        reply_to=config.VIALE_EMAIL,
+    )
 
 
 def send_message(emails, sujet, message):

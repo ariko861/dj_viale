@@ -216,6 +216,13 @@ class SejourBreakDialogForm(BaseDialogForm):
         return cleaned
 
 
+class SejourRefusDialogForm(BaseDialogForm):
+    motif = forms.CharField(
+        label='Motif (facultatif)', required=False, widget=UnfoldAdminTextareaWidget(attrs={'rows': 3}),
+        help_text='Repris dans l\'email envoyé au visiteur.',
+    )
+
+
 class InscriptionForm(PasswordResetForm):
     """Demande de lien : création de compte ou nouveau mot de passe.
 

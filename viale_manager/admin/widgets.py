@@ -132,3 +132,20 @@ def reservations_widget_context(request, limit=8):
             'peut_ajouter': peut['add'],
         }
     }
+
+def demandes_widget_context(request):
+    """Nombre de séjours en attente de validation, avec le lien vers leur liste filtrée.
+
+    Vide sans permission de voir les séjours ou sans demande en attente.
+    """
+    from viale_manager.models import Sejours
+
+    if not request.user.has_perm('viale_manager.view_sejours'):
+        return {}
+    nombre = Sejours.objects.actifs().filter(confirmed=False).count()
+    if not nombre:
+        return {}
+    return {'demandes_widget': {
+        'nombre': nombre,
+        'url': reverse('viale_manager:viale_manager_sejours_changelist') + '?periode=demandes',
+    }}

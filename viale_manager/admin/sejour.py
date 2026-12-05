@@ -15,12 +15,13 @@ from unfold.sections import TemplateSection
 
 from viale_manager.forms import (
     ReservationAddForm, SejourBreakDialogForm, SejourDatesDialogForm, SejourInlineForm, SejourInlineFormSet,
+    SejourRefusDialogForm,
 )
-from viale_manager.mailing import send_sejour_valide
+from viale_manager.mailing import send_demande_refusee, send_sejour_valide
 from viale_manager.models import Reservations, Sejours, Visitors
 from viale_manager.stats import presences, presences_chart
 from .site import viale_admin
-from .widgets import reservations_widget_context
+from .widgets import demandes_widget_context, reservations_widget_context
 
 
 class PeriodeSejourFilter(admin.SimpleListFilter):
@@ -29,6 +30,7 @@ class PeriodeSejourFilter(admin.SimpleListFilter):
 
     def lookups(self, request, model_admin):
         return [
+            ('demandes',  'Demandes à valider'),
             ('presents',  'Présents en ce moment'),
             ('arrivent',  "Arrivent aujourd'hui"),
             ('partent',   "Partent aujourd'hui"),
@@ -38,6 +40,7 @@ class PeriodeSejourFilter(admin.SimpleListFilter):
 
     def queryset(self, request, queryset):
         match self.value():
+            case 'demandes':  return queryset.actifs().filter(confirmed=False)
             case 'presents':  return queryset.presents()
             case 'arrivent':  return queryset.arrivent_aujourd_hui()
             case 'partent':   return queryset.partent_aujourd_hui()
@@ -63,7 +66,8 @@ class SejourAdmin(ModelAdmin):
     list_sections = [ReservationSection]
     change_list_template = 'viale_manager/admin/sejours_change_list.html'
 
-    actions_row = ['action_placer', 'action_edit_dates', 'action_add_break', 'action_cancel']
+    actions_row = ['action_valider', 'action_refuser', 'action_placer', 'action_edit_dates', 'action_add_break',
+                   'action_cancel']
     actions = ['valider_demandes']
 
     @admin.action(description='Valider les demandes sélectionnées', permissions=['change'])
@@ -83,6 +87,46 @@ class SejourAdmin(ModelAdmin):
         """Réponse d'un dialog htmx : recharge la liste (filtres conservés)."""
         url = request.headers.get('Referer') or reverse('viale_manager:viale_manager_sejours_changelist')
         return HttpResponse(headers={'HX-Redirect': url})
+
+    def _demande(self, request, object_id):
+        """Le séjour s'il attend encore une validation ; sinon ``None``, avec un message."""
+        sejour = Sejours.objects.select_related('visitor', 'reservation').get(pk=object_id)
+        if sejour.confirmed:
+            messages.warning(request, f"Le séjour de {sejour.visitor} est déjà confirmé : il n'y a rien à valider ni à refuser.")
+            return None
+        return sejour
+
+    @action(
+        description='Valider la demande', icon='check_circle', permissions=['change'],
+        dialog={'title': 'Valider la demande de séjour',
+                'description': 'Le séjour est confirmé et le visiteur reçoit un email de confirmation.',
+                'form_class': BaseDialogForm, 'form_submit_text': 'Valider'},
+    )
+    def action_valider(self, request, form, object_id):
+        sejour = self._demande(request, object_id)
+        if sejour:
+            sejour.confirmed = True
+            sejour.save(update_fields=['confirmed', 'updated_at'])
+            send_sejour_valide(request, sejour)
+            messages.success(request, f'Demande de {sejour.visitor} validée : le visiteur est prévenu par email.')
+        return self._back_to_list(request)
+
+    @action(
+        description='Refuser la demande', icon='block', permissions=['delete'],
+        dialog={'title': 'Refuser la demande de séjour',
+                'description': 'Le visiteur reçoit un email de refus, puis la demande est supprimée.',
+                'form_class': SejourRefusDialogForm, 'form_submit_text': 'Refuser'},
+    )
+    def action_refuser(self, request, form, object_id):
+        sejour = self._demande(request, object_id)
+        if sejour:
+            send_demande_refusee(request, sejour, form.cleaned_data['motif'])
+            reservation = sejour.reservation
+            sejour.delete()
+            if not Sejours.objects.filter(reservation=reservation).exists():
+                reservation.delete()
+            messages.warning(request, f'Demande de {sejour.visitor} refusée : le visiteur est prévenu par email.')
+        return self._back_to_list(request)
 
     @action(description='Placer en chambre', icon='bed', permissions=['change'])
     def action_placer(self, request, object_id):
@@ -147,7 +191,7 @@ class SejourAdmin(ModelAdmin):
         jours = presences(today, today + timedelta(days=6))
         chart_data, chart_options = presences_chart(jours)
         extra_context = {
-            **(extra_context or {}), **reservations_widget_context(request),
+            **(extra_context or {}), **reservations_widget_context(request), **demandes_widget_context(request),
             'jours': jours, 'chart_data': chart_data, 'chart_options': chart_options,
         }
         return super().changelist_view(request, extra_context=extra_context)
