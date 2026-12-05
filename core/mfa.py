@@ -1,11 +1,14 @@
 """Double authentification (allauth) obligatoire pour l'équipe (``is_staff``).
 
-Une session staff n'est acceptée que si allauth y a consigné un second facteur
-(méthode ``mfa``). Sinon :
+Second facteur, après le mot de passe :
 
-- le staff qui a déjà un authentificateur s'est connecté sans lui (formulaire des
-  visiteurs, session antérieure au MFA…) : il est déconnecté et renvoyé à la connexion ;
-- le staff qui n'en a pas encore est renvoyé vers la configuration du MFA.
+- une application d'authentification (TOTP) ou une clé d'accès (passkey), si le staff
+  en a configuré une (méthode ``mfa`` d'allauth) ;
+- sinon, un code envoyé par email (méthode ``code``, cf. :class:`AccountAdapter`) ;
+- sans email ni authentificateur, le staff doit configurer une application ou une clé.
+
+Une session staff sans le second facteur attendu (formulaire des visiteurs, session
+antérieure au MFA…) est déconnectée et renvoyée à la connexion.
 """
 from functools import wraps
 
@@ -41,8 +44,14 @@ URLS_CONFIGURATION_MFA = {
 TYPES_PROUVES = {Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN}
 
 
-def session_avec_mfa(request):
-    return any(r.get('method') == 'mfa' for r in get_authentication_records(request, request.user))
+def code_email_possible(user):
+    """Le second facteur par email suffit à un staff sans application ni clé d'accès."""
+    return bool(user.email) and not is_mfa_enabled(user)
+
+
+def session_avec_second_facteur(request):
+    methodes = {r.get('method') for r in get_authentication_records(request, request.user)}
+    return 'mfa' in methodes or ('code' in methodes and code_email_possible(request.user))
 
 
 class MfaStaffMiddleware:
@@ -60,17 +69,18 @@ class MfaStaffMiddleware:
             return None
         # L'identité empruntée n'a pas d'historique d'authentification : le superuser
         # qui l'emprunte est, lui, passé par ce middleware.
-        if getattr(user, 'is_hijacked', False) or session_avec_mfa(request):
+        if getattr(user, 'is_hijacked', False) or session_avec_second_facteur(request):
             return None
-        if is_mfa_enabled(user):
+        if is_mfa_enabled(user) or user.email:
             logout(request)
             return redirect_to_login(request.get_full_path())
         if request.resolver_match.url_name in URLS_CONFIGURATION_MFA:
             return None
         messages.warning(
             request,
-            "La double authentification est obligatoire pour l'équipe : "
-            "configurez une application d'authentification ou une clé d'accès.",
+            "Pour protéger l'application, l'équipe doit confirmer son identité à chaque connexion. "
+            "Votre compte n'a pas d'adresse email pour recevoir un code : "
+            "choisissez ci-dessous une application d'authentification ou une clé d'accès (passkey).",
         )
         return redirect('mfa_index')
 
@@ -111,7 +121,17 @@ def connexion_admin(login_view):
 
 class AccountAdapter(DefaultAccountAdapter):
     """Pas d'inscription via allauth : les comptes sont créés dans l'admin
-    (ou par le formulaire des visiteurs de viale_manager)."""
+    (ou par le formulaire des visiteurs de viale_manager).
+
+    Après le mot de passe, un staff sans application ni clé d'accès reçoit un code par email.
+    """
 
     def is_open_for_signup(self, request):
         return False
+
+    def is_login_by_code_required(self, login):
+        user = login.user
+        return (
+            settings.MFA_STAFF_OBLIGATOIRE and user is not None and user.is_staff
+            and code_email_possible(user) and super().is_login_by_code_required(login)
+        )

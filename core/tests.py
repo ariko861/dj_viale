@@ -705,6 +705,37 @@ class MfaStaffTests(TestCase):
         self.connecter('equipe', secret)
         self.assertEqual(self.client.get('/admin/').status_code, 200)
 
+    def test_code_par_email_sans_application_ni_cle(self):
+        import re
+
+        from django.core import mail
+
+        self.staff.email = 'equipe@example.com'
+        self.staff.save()
+        resp = self.connecter('equipe')
+        self.assertRedirects(resp, '/auth/login/code/confirm/', fetch_redirect_response=False)
+        self.assertContains(self.client.get(resp['Location']), "Pour protéger l'accès à l'application")
+        self.assertEqual(mail.outbox[-1].to, ['equipe@example.com'])
+        code = re.search(r'^\s*([A-Z0-9-]{6,})\s*$', mail.outbox[-1].body, re.MULTILINE).group(1)
+
+        self.client.post('/auth/login/code/confirm/', {'code': code})
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+        # Pas d'obligation de configurer une application : le code par email suffit.
+        self.assertContains(self.client.get('/auth/2fa/'), 'un code vous est envoyé par email')
+
+    def test_pas_de_code_par_email_avec_une_application(self):
+        self.staff.email = 'equipe@example.com'
+        self.staff.save()
+        secret = self.activer_totp(self.staff)
+        self.connecter('equipe', secret)
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+
+    def test_session_sans_code_email_deconnectee(self):
+        self.staff.email = 'equipe@example.com'
+        self.staff.save()
+        self.client.force_login(self.staff)
+        self.assertRedirects(self.client.get('/admin/'), '/auth/login/?next=/admin/', fetch_redirect_response=False)
+
     def test_session_sans_second_facteur_deconnectee(self):
         # Ex. connexion par le formulaire des visiteurs, ou session antérieure au MFA.
         self.activer_totp(self.staff)

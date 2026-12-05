@@ -1,0 +1,76 @@
+# Retouches des traductions françaises d'allauth : priment sur les siennes (LOCALE_PATHS).
+# « Passkey » se traduit officiellement par « clé d'accès » ; le terme anglais suit entre parenthèses.
+# Après modification : uv run python manage.py compilemessages -l fr --ignore=.venv
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "We've sent a code to %(recipient)s. The code expires shortly, so please enter it soon."
+msgstr "Pour protéger l'accès à l'application, l'équipe confirme son identité à chaque connexion. Nous venons d'envoyer un code à %(recipient)s : saisissez-le ci-dessous. Il expire dans quelques minutes."
+
+msgid "Use a security key"
+msgstr "Utiliser une clé d'accès (passkey)"
+
+msgid "Sign in with a passkey"
+msgstr "Se connecter avec une clé d'accès (passkey)"
+
+msgid "Security Keys"
+msgstr "Clés d'accès (passkeys)"
+
+msgid "You have added %(count)s security key."
+msgid_plural "You have added %(count)s security keys."
+msgstr[0] "Vous avez ajouté %(count)s clé d'accès (passkey)."
+msgstr[1] "Vous avez ajouté %(count)s clés d'accès (passkeys)."
+
+msgid "No security keys have been added."
+msgstr "Aucune clé d'accès (passkey) n'a été ajoutée."
+
+msgid "Security key added."
+msgstr "Clé d'accès (passkey) ajoutée."
+
+msgid "Security key removed."
+msgstr "Clé d'accès (passkey) retirée."
+
+msgid "A new security key has been added."
+msgstr "Une nouvelle clé d'accès (passkey) a été ajoutée."
+
+msgid "Security Key Added"
+msgstr "Clé d'accès (passkey) ajoutée"
+
+msgid "A security key has been removed."
+msgstr "Une clé d'accès (passkey) a été retirée."
+
+msgid "Security Key Removed"
+msgstr "Clé d'accès (passkey) retirée"
+
+msgid "Add Security Key"
+msgstr "Ajouter une clé d'accès (passkey)"
+
+msgid "Remove Security Key"
+msgstr "Retirer une clé d'accès (passkey)"
+
+msgid "Are you sure you want to remove this security key?"
+msgstr "Voulez-vous vraiment retirer cette clé d'accès (passkey) ?"
+
+msgid "Edit Security Key"
+msgstr "Modifier la clé d'accès (passkey)"
+
+msgid "Passkey"
+msgstr "Clé d'accès (passkey)"
+
+msgid "Security key"
+msgstr "Clé de sécurité physique"
+
+msgid "This key does not indicate whether it is a passkey."
+msgstr "Cette clé n'indique pas s'il s'agit d'une clé d'accès (passkey)."
+
+# Emails d'allauth (sans framework sites, le nom du site serait le domaine).
+msgid "Hello from %(site_name)s!"
+msgstr "Bonjour,"
+
+msgid ""
+"Thank you for using %(site_name)s!\n"
+"%(site_domain)s"
+msgstr "ASBL la Viale Lozère - Quartier Gallet"

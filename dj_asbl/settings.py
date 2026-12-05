@@ -365,6 +365,10 @@ ACCOUNT_ADAPTER = 'core.mfa.AccountAdapter'
 ACCOUNT_LOGIN_METHODS = {'username'}
 ACCOUNT_EMAIL_VERIFICATION = 'none'
 ACCOUNT_LOGOUT_REDIRECT_URL = 'account_login'
+# Code par email après le mot de passe (staff sans application ni clé d'accès, cf. core.mfa).
+ACCOUNT_LOGIN_BY_CODE_REQUIRED = {'password'}
+ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 10 * 60
+ACCOUNT_EMAIL_SUBJECT_PREFIX = '[ASBL la Viale] '
 
 # Double authentification : application TOTP, clés d'accès (passkeys), codes de secours.
 MFA_SUPPORTED_TYPES = ['totp', 'webauthn', 'recovery_codes']
@@ -488,6 +492,8 @@ LANGUAGE_CODE = 'fr-fr'
 TIME_ZONE = 'Europe/Brussels'
 
 USE_I18N = True
+# Retouches des traductions d'allauth (ex. « clé d'accès (passkey) »).
+LOCALE_PATHS = [BASE_DIR / 'locale']
 
 USE_TZ = False
 

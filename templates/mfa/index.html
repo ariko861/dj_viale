@@ -1,0 +1,20 @@
+{% extends "mfa/index.html" %}
+{% comment %}Page d'allauth, précédée d'une explication des méthodes en termes simples.{% endcomment %}
+{% load allauth %}
+{% block content %}
+    {% element h1 %}Sécuriser votre connexion{% endelement %}
+    {% element p %}
+        Pour protéger l'accès à l'application, l'équipe confirme son identité à chaque connexion, après le mot de passe.
+        {% if user.email and not is_mfa_enabled %}
+            Par défaut, un code vous est envoyé par email ({{ user.email }}).
+            Pour ne plus attendre l'email, vous pouvez activer l'une des méthodes ci-dessous.
+        {% elif not is_mfa_enabled %}
+            Votre compte n'a pas d'adresse email pour recevoir un code : activez l'une des méthodes ci-dessous.
+        {% endif %}
+    {% endelement %}
+    <ul class="mb-4 pl-5" style="list-style: disc">
+        <li class="mb-2"><strong>Application d'authentification</strong> : une application sur votre téléphone (Google Authenticator, Microsoft Authenticator…) affiche un code à 6 chiffres qui change toutes les 30 secondes.</li>
+        <li><strong>Clé d'accès (passkey)</strong> : votre téléphone ou votre ordinateur vous reconnaît par empreinte digitale, visage ou code PIN, sans code à recopier.</li>
+    </ul>
+    {{ block.super }}
+{% endblock content %}
