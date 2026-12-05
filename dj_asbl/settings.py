@@ -333,7 +333,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'hijack.middleware.HijackUserMiddleware',
     'allauth.account.middleware.AccountMiddleware',
-    'core.mfa.MfaStaffMiddleware',
+    'core.mfa.MfaObligatoireMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -386,8 +386,9 @@ MFA_PASSKEY_LOGIN_ENABLED = True
 MFA_TOTP_ISSUER = 'ASBL la Viale'
 # WebAuthn exige HTTPS, sauf en développement.
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = DEBUG
-# Imposée aux utilisateurs is_staff (core.mfa.MfaStaffMiddleware) ; désactivée pendant les tests.
-MFA_STAFF_OBLIGATOIRE = env.bool('MFA_STAFF_OBLIGATOIRE', default=True)
+# Imposée aux utilisateurs User.mfa_obligatoire (core.mfa.MfaObligatoireMiddleware) ;
+# désactivée pendant les tests.
+MFA_OBLIGATOIRE = env.bool('MFA_OBLIGATOIRE', default=True)
 TEST_RUNNER = 'core.test_runner.TestRunner'
 
 WSGI_APPLICATION = 'dj_asbl.wsgi.application'

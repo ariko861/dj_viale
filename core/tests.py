@@ -641,14 +641,14 @@ def code_totp(secret):
     return format_hotp_value(hotp_value(secret, next(yield_hotp_counters_from_time())))
 
 
-@override_settings(MFA_STAFF_OBLIGATOIRE=True, STORAGES={
+@override_settings(MFA_OBLIGATOIRE=True, STORAGES={
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
 })
-class MfaStaffTests(TestCase):
+class MfaObligatoireTests(TestCase):
 
     def setUp(self):
-        self.staff = User.objects.create_user(username='equipe', password='x', is_staff=True)
+        self.staff = User.objects.create_user(username='equipe', password='x', is_staff=True, mfa_obligatoire=True)
 
     def activer_totp(self, user):
         from allauth.mfa.totp.internal.auth import TOTP, generate_totp_secret
@@ -708,6 +708,20 @@ class MfaStaffTests(TestCase):
             self.assertContains(page, 'href="/auth/2fa/"')
             self.assertContains(page, 'href="/admin/password_change/"')
 
+    def test_staff_sans_mfa_obligatoire_non_concerne(self):
+        User.objects.create_user(username='libre', password='x', is_staff=True, email='libre@example.com')
+        resp = self.connecter('libre')
+        self.assertRedirects(resp, '/admin/', fetch_redirect_response=False)
+        self.assertEqual(self.client.get('/admin/').status_code, 200)
+
+    def test_mfa_obligatoire_hors_equipe(self):
+        from django.core import mail
+
+        User.objects.create_user(username='jean', password='x', email='jean@example.com', mfa_obligatoire=True)
+        resp = self.connecter('jean')
+        self.assertRedirects(resp, '/auth/login/code/confirm/', fetch_redirect_response=False)
+        self.assertEqual(mail.outbox[-1].to, ['jean@example.com'])
+
     def test_connexion_avec_second_facteur(self):
         secret = self.activer_totp(self.staff)
         self.connecter('equipe', secret)
@@ -757,7 +771,7 @@ class MfaStaffTests(TestCase):
         self.assertEqual(self.client.get('/viale/compte/').status_code, 200)
 
     def test_hijack_garde_le_mfa_du_superuser(self):
-        admin = User.objects.create_superuser(username='admin', password='x')
+        admin = User.objects.create_superuser(username='admin', password='x', mfa_obligatoire=True)
         secret = self.activer_totp(admin)
         self.connecter('admin', secret)
 

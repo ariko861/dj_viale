@@ -77,7 +77,7 @@ Three post-save signals with significant side effects:
 
 ### Authentification et MFA (`core/mfa.py`)
 
-Connexion via **django-allauth** (`/auth/`) ; les pages de connexion des deux sites d'admin y renvoient. Un second facteur est obligatoire pour les `is_staff` : application TOTP ou passkey s'ils en ont configuré une, sinon un code par email (`AccountAdapter.is_login_by_code_required`). `MfaStaffMiddleware` renvoie vers `/auth/2fa/` un staff sans email ni authentificateur, et déconnecte une session staff ouverte sans second facteur. Réglage `MFA_STAFF_OBLIGATOIRE`, désactivé par le runner de tests (`core/test_runner.py`). Les templates allauth sont habillés Unfold dans `templates/allauth/` ; leurs traductions sont retouchées dans `locale/fr/` (à recompiler avec `compilemessages -l fr --ignore=.venv`, le `.mo` est versionné).
+Connexion via **django-allauth** (`/auth/`) ; les pages de connexion des deux sites d'admin y renvoient. Un second facteur est obligatoire pour les utilisateurs `mfa_obligatoire` (case dans l'admin) : application TOTP ou passkey s'ils en ont configuré une, sinon un code par email (`AccountAdapter.is_login_by_code_required`). `MfaObligatoireMiddleware` renvoie vers `/auth/2fa/` un tel utilisateur sans email ni authentificateur, et déconnecte sa session ouverte sans second facteur. Réglage `MFA_OBLIGATOIRE`, désactivé par le runner de tests (`core/test_runner.py`). Les templates allauth sont habillés Unfold dans `templates/allauth/` ; leurs traductions sont retouchées dans `locale/fr/` (à recompiler avec `compilemessages -l fr --ignore=.venv`, le `.mo` est versionné).
 
 ### Views (`core/views.py`)
 

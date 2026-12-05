@@ -10,3 +10,9 @@ class User(AbstractUser):
         null=True,
         blank=True,
     )
+    mfa_obligatoire = models.BooleanField(
+        "double authentification obligatoire",
+        default=False,
+        help_text="À chaque connexion, après le mot de passe : code par email, ou application "
+                  "d'authentification / clé d'accès (passkey) si l'utilisateur en a configuré une.",
+    )

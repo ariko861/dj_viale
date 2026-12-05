@@ -8,7 +8,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "We've sent a code to %(recipient)s. The code expires shortly, so please enter it soon."
-msgstr "Pour protéger l'accès à l'application, l'équipe confirme son identité à chaque connexion. Nous venons d'envoyer un code à %(recipient)s : saisissez-le ci-dessous. Il expire dans quelques minutes."
+msgstr "Pour protéger l'accès à l'application, votre identité est confirmée à chaque connexion. Nous venons d'envoyer un code à %(recipient)s : saisissez-le ci-dessous. Il expire dans quelques minutes."
 
 msgid "Use a security key"
 msgstr "Utiliser une clé d'accès (passkey)"

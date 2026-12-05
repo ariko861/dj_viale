@@ -4,7 +4,7 @@
 {% block content %}
     {% element h1 %}Sécuriser votre connexion{% endelement %}
     {% element p %}
-        Pour protéger l'accès à l'application, l'équipe confirme son identité à chaque connexion, après le mot de passe.
+        Pour protéger l'accès à l'application, votre identité est confirmée à chaque connexion, après le mot de passe.
         {% if user.email and not is_mfa_enabled %}
             Par défaut, un code vous est envoyé par email ({{ user.email }}).
             Pour ne plus attendre l'email, vous pouvez activer l'une des méthodes ci-dessous.

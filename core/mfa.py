@@ -1,14 +1,14 @@
-"""Double authentification (allauth) obligatoire pour l'équipe (``is_staff``).
+"""Double authentification (allauth) des utilisateurs ``mfa_obligatoire``.
 
 Second facteur, après le mot de passe :
 
-- une application d'authentification (TOTP) ou une clé d'accès (passkey), si le staff
+- une application d'authentification (TOTP) ou une clé d'accès (passkey), si l'utilisateur
   en a configuré une (méthode ``mfa`` d'allauth) ;
 - sinon, un code envoyé par email (méthode ``code``, cf. :class:`AccountAdapter`) ;
-- sans email ni authentificateur, le staff doit configurer une application ou une clé.
+- sans email ni authentificateur, il doit configurer une application ou une clé.
 
-Une session staff sans le second facteur attendu (formulaire des visiteurs, session
-antérieure au MFA…) est déconnectée et renvoyée à la connexion.
+Une session sans le second facteur attendu (formulaire des visiteurs, session antérieure
+au MFA…) est déconnectée et renvoyée à la connexion.
 """
 from functools import wraps
 
@@ -29,7 +29,7 @@ from allauth.mfa.signals import authenticator_added
 from allauth.mfa.utils import is_mfa_enabled
 from hijack.signals import hijack_ended
 
-# Pages accessibles à un staff qui n'a pas encore configuré le MFA.
+# Pages accessibles à un utilisateur qui n'a pas encore configuré le MFA.
 URLS_CONFIGURATION_MFA = {
     'mfa_index',
     'mfa_activate_totp',
@@ -45,7 +45,7 @@ TYPES_PROUVES = {Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN}
 
 
 def code_email_possible(user):
-    """Le second facteur par email suffit à un staff sans application ni clé d'accès."""
+    """Le second facteur par email suffit à qui n'a ni application ni clé d'accès."""
     return bool(user.email) and not is_mfa_enabled(user)
 
 
@@ -54,8 +54,8 @@ def session_avec_second_facteur(request):
     return 'mfa' in methodes or ('code' in methodes and code_email_possible(request.user))
 
 
-class MfaStaffMiddleware:
-    """Impose le MFA aux utilisateurs ``is_staff``. À placer après ``HijackUserMiddleware``."""
+class MfaObligatoireMiddleware:
+    """Impose le MFA aux utilisateurs ``mfa_obligatoire``. À placer après ``HijackUserMiddleware``."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -65,7 +65,7 @@ class MfaStaffMiddleware:
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         user = request.user
-        if not settings.MFA_STAFF_OBLIGATOIRE or not (user.is_authenticated and user.is_staff):
+        if not settings.MFA_OBLIGATOIRE or not (user.is_authenticated and user.mfa_obligatoire):
             return None
         # L'identité empruntée n'a pas d'historique d'authentification : le superuser
         # qui l'emprunte est, lui, passé par ce middleware.
@@ -78,7 +78,7 @@ class MfaStaffMiddleware:
             return None
         messages.warning(
             request,
-            "Pour protéger l'application, l'équipe doit confirmer son identité à chaque connexion. "
+            "Pour protéger l'application, votre identité doit être confirmée à chaque connexion. "
             "Votre compte n'a pas d'adresse email pour recevoir un code : "
             "choisissez ci-dessous une application d'authentification ou une clé d'accès (passkey).",
         )
@@ -96,7 +96,7 @@ def consigner_mfa_a_l_activation(sender, request, user, authenticator, **kwargs)
 def consigner_mfa_au_retour_de_hijack(sender, hijacker, request, **kwargs):
     """``login()`` vide la session en rendant l'identité : on rétablit le MFA du superuser,
     qui y était passé pour lancer le hijack."""
-    if hijacker.is_staff:
+    if hijacker.mfa_obligatoire:
         record_authentication(request, hijacker, 'mfa', hijack=True)
 
 
@@ -123,7 +123,8 @@ class AccountAdapter(DefaultAccountAdapter):
     """Pas d'inscription via allauth : les comptes sont créés dans l'admin
     (ou par le formulaire des visiteurs de viale_manager).
 
-    Après le mot de passe, un staff sans application ni clé d'accès reçoit un code par email.
+    Après le mot de passe, un utilisateur ``mfa_obligatoire`` sans application ni clé d'accès
+    reçoit un code par email.
     """
 
     def is_open_for_signup(self, request):
@@ -132,6 +133,6 @@ class AccountAdapter(DefaultAccountAdapter):
     def is_login_by_code_required(self, login):
         user = login.user
         return (
-            settings.MFA_STAFF_OBLIGATOIRE and user is not None and user.is_staff
+            settings.MFA_OBLIGATOIRE and user is not None and user.mfa_obligatoire
             and code_email_possible(user) and super().is_login_by_code_required(login)
         )
