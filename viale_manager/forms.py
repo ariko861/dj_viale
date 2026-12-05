@@ -300,3 +300,43 @@ class EnvoiEmailForm(forms.Form):
         label='Message', widget=UnfoldAdminTextareaWidget(attrs={'rows': 10}),
         help_text="Texte simple ; les retours à la ligne sont conservés.",
     )
+
+
+class AutoEnregistrementForm(forms.Form):
+    """Séjour qu'un visiteur enregistre pour lui-même depuis son compte.
+
+    Aucun champ d'identité : le séjour est toujours celui du visiteur connecté
+    (cf. :func:`viale_manager.views.compte.reserver`).
+
+    :param visitor: fiche du visiteur connecté, pour refuser un chevauchement avec ses séjours.
+    """
+
+    arrival_date = forms.DateField(label="Date d'arrivée", widget=forms.DateInput(attrs={'type': 'date'}))
+    departure_date = forms.DateField(label='Date de départ', widget=forms.DateInput(attrs={'type': 'date'}))
+    profile = forms.ModelChoiceField(
+        label='Profil de prix', queryset=Profiles.objects.order_by('-is_default', 'name'), empty_label=None,
+    )
+    remarques = forms.CharField(label='Remarques', required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, visitor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visitor = visitor
+        self.fields['profile'].label_from_instance = lambda p: f'{p.name} ({p.price:g} €)'
+
+    def clean(self):
+        from datetime import date
+
+        from django.db.models import Q
+
+        cleaned = super().clean()
+        arrivee, depart = cleaned.get('arrival_date'), cleaned.get('departure_date')
+        if not (arrivee and depart):
+            return cleaned
+        if arrivee < date.today():
+            self.add_error('arrival_date', "La date d'arrivée ne peut pas être dans le passé.")
+        elif depart <= arrivee:
+            self.add_error('departure_date', "La date de départ doit être après la date d'arrivée.")
+        elif (Sejours.objects.filter(visitor=self.visitor, arrival_date__lt=depart)
+              .filter(Q(departure_date__gt=arrivee) | Q(departure_date__isnull=True)).exists()):
+            raise forms.ValidationError("Vous avez déjà un séjour sur ces dates.")
+        return cleaned

@@ -1218,3 +1218,144 @@ class PlacementTests(TestCase):
         self.assertEqual(self.client.post(self.url(), {'room': self.solo.id}).status_code, 403)
         self.sejour.refresh_from_db()
         self.assertIsNone(self.sejour.room)
+
+
+@override_config(VIALE_EMAIL='accueil@viale.test', VIALE_AUTO_ENREGISTREMENT_MAX_PRESENTS=3,
+                 VIALE_AUTO_ENREGISTREMENT_VALIDATION=False)
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class AutoEnregistrementTests(TestCase):
+    """Un visiteur avec un compte enregistre lui-même son séjour."""
+
+    def setUp(self):
+        self.profile = Profiles.objects.create(name='Standard', price=20, is_default=True, remarques='')
+        self.user = User.objects.create_user(username='jean@example.com', password='x')
+        self.jean = Visitors.objects.create(
+            nom='Dupont', prenom='Jean', email='jean@example.com', phone='0470', confirmed=True,
+            user=self.user, auto_enregistrement=True,
+        )
+        self.client.force_login(self.user)
+        self.d = date.today() + timedelta(days=10)
+        self.url = reverse('compte_reserver')
+
+    def poster(self, arrivee=0, depart=7, **data):
+        return self.client.post(self.url, {
+            'arrival_date': (self.d + timedelta(days=arrivee)).isoformat(),
+            'departure_date': (self.d + timedelta(days=depart)).isoformat(),
+            'profile': self.profile.id, 'remarques': 'Végétarien', **data,
+        })
+
+    def autre_sejour(self, arrivee, depart):
+        visiteur = Visitors.objects.create(nom='Autre', prenom='Personne', confirmed=False)
+        return Sejours.objects.create(
+            reservation=_reservation(), visitor=visiteur, arrival_date=self.d + timedelta(days=arrivee),
+            departure_date=None if depart is None else self.d + timedelta(days=depart),
+        )
+
+    def test_bouton_dans_mon_compte_selon_le_droit(self):
+        self.assertContains(self.client.get(reverse('compte')), self.url)
+        self.jean.auto_enregistrement = False
+        self.jean.save()
+        self.assertNotContains(self.client.get(reverse('compte')), self.url)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.poster().status_code, 403)
+        self.assertFalse(Sejours.objects.exists())
+
+    def test_anonyme_renvoye_a_la_connexion(self):
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.url), f"{reverse('compte_connexion')}?next={self.url}",
+                             fetch_redirect_response=False)
+
+    def test_compte_sans_fiche_visiteur(self):
+        self.client.force_login(User.objects.create_user(username='seul@example.com'))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_enregistrement_confirme_directement(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, 'Jean')
+        self.assertContains(page, 'jean@example.com')
+
+        resp = self.poster()
+        self.assertRedirects(resp, reverse('compte'), fetch_redirect_response=False)
+        sejour = Sejours.objects.get()
+        self.assertEqual(sejour.visitor, self.jean)
+        self.assertTrue(sejour.confirmed)
+        self.assertEqual((sejour.arrival_date, sejour.departure_date, sejour.price),
+                         (self.d, self.d + timedelta(days=7), 20))
+        r = sejour.reservation
+        self.assertEqual((r.contact_email, r.contact_phone, r.remarques_visiteur), ('jean@example.com', '0470', 'Végétarien'))
+        self.assertIsNotNone(r.confirmed_at)
+        self.assertFalse(r.authorize_edition)
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['accueil@viale.test', 'jean@example.com'])
+        self.assertContains(self.client.get(reverse('compte')), 'Séjour enregistré')
+
+    @override_config(VIALE_AUTO_ENREGISTREMENT_VALIDATION=True)
+    def test_demande_a_valider_puis_validee_par_l_accueil(self):
+        self.poster()
+        sejour = Sejours.objects.get()
+        self.assertFalse(sejour.confirmed)
+        sujets = {m.to[0]: m.subject for m in mail.outbox}
+        self.assertIn('à valider', sujets['accueil@viale.test'])
+        self.assertIn('reçue', sujets['jean@example.com'])
+        self.assertContains(self.client.get(reverse('compte')), 'en attente de validation')
+
+        mail.outbox.clear()
+        self.client.force_login(User.objects.create_superuser(username='admin', password='x'))
+        self.client.post(reverse('viale_manager:viale_manager_sejours_changelist') + '?periode=futures', {
+            'action': 'valider_demandes', '_selected_action': [sejour.id],
+        })
+        sejour.refresh_from_db()
+        self.assertTrue(sejour.confirmed)
+        self.assertEqual([m.to for m in mail.outbox], [['jean@example.com']])
+        self.assertIn('confirmé', mail.outbox[0].subject)
+
+    @override_config(VIALE_AUTO_ENREGISTREMENT_MAX_PRESENTS=0)
+    def test_ferme_quand_la_limite_vaut_zero(self):
+        self.assertContains(self.client.get(self.url), "pas ouvert")
+        resp = self.poster()
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(Sejours.objects.exists())
+
+    def test_limite_de_presents_nuit_par_nuit(self):
+        self.autre_sejour(-5, 3)    # présent les 3 premières nuits
+        self.autre_sejour(2, None)  # présent à partir de la 3e nuit, sans départ
+        self.autre_sejour(-3, 0)    # part le jour de l'arrivée : ne compte pas
+        resp = self.poster()        # nuit 2 : 2 autres + Jean = 3, limite 3
+        self.assertRedirects(resp, reverse('compte'), fetch_redirect_response=False)
+
+        Sejours.objects.filter(visitor=self.jean).delete()
+        self.autre_sejour(1, 4)     # nuits 2 et 3 : 3 autres
+        resp = self.poster()
+        self.assertContains(resp, 'La Viale est complète la nuit du')
+        self.assertFalse(Sejours.objects.filter(visitor=self.jean).exists())
+
+    def test_email_du_compte_si_la_fiche_n_en_a_pas(self):
+        self.jean.email = None
+        self.jean.save()
+        self.user.email = 'compte@example.com'
+        self.user.save()
+        self.poster()
+        self.assertEqual(Sejours.objects.get().reservation.contact_email, 'compte@example.com')
+        self.assertIn(['compte@example.com'], [m.to for m in mail.outbox])
+
+    def test_impossible_d_enregistrer_quelqu_un_d_autre(self):
+        autre = Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=False)
+        self.poster(visitor=autre.id, nom='Martin', prenom='Paul')
+        self.assertEqual(Sejours.objects.get().visitor, self.jean)
+        self.assertFalse(Sejours.objects.filter(visitor=autre).exists())
+
+    def test_dates_invalides(self):
+        self.assertContains(self.poster(depart=0), 'La date de départ doit être après')
+        resp = self.client.post(self.url, {
+            'arrival_date': (date.today() - timedelta(days=1)).isoformat(),
+            'departure_date': self.d.isoformat(), 'profile': self.profile.id,
+        })
+        self.assertContains(resp, 'passé')
+        self.assertFalse(Sejours.objects.exists())
+
+    def test_chevauchement_avec_son_propre_sejour(self):
+        self.poster()
+        self.assertContains(self.poster(arrivee=5, depart=9), 'déjà un séjour')
+        self.assertEqual(Sejours.objects.count(), 1)

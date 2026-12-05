@@ -128,6 +128,43 @@ def send_reservation_confirmed(request, reservation):
 
 
 
+def _auto_enregistrement_visiteur(request, sejour):
+    """Email au visiteur : séjour confirmé, ou demande reçue en attente de l'accueil."""
+    email = sejour.reservation.contact_email
+    if not email:
+        return
+    en_attente = not sejour.confirmed
+    _send_html(
+        'Demande de séjour reçue' if en_attente else 'Votre séjour est confirmé',
+        'viale_manager/mail/auto_enregistrement_visiteur.html',
+        {'sejour': sejour, 'en_attente': en_attente,
+         'compte_url': request.build_absolute_uri(reverse('compte'))},
+        to=[email],
+        reply_to=config.VIALE_EMAIL,
+    )
+    if not en_attente:
+        send_confirmation_auto_mails([email])
+
+
+def send_auto_enregistrement(request, sejour):
+    """Notifie la Viale et le visiteur d'un séjour qu'il a enregistré lui-même."""
+    if config.VIALE_EMAIL:
+        _send_html(
+            'Demande de séjour à valider' if not sejour.confirmed else 'Séjour auto-enregistré',
+            'viale_manager/mail/auto_enregistrement_viale.html',
+            {'sejour': sejour, 'admin_url': request.build_absolute_uri(
+                reverse('viale_manager:viale_manager_sejours_change', args=[sejour.id]))},
+            to=[config.VIALE_EMAIL],
+            reply_to=sejour.reservation.contact_email,
+        )
+    _auto_enregistrement_visiteur(request, sejour)
+
+
+def send_sejour_valide(request, sejour):
+    """Prévient le visiteur que l'accueil a validé le séjour qu'il avait demandé."""
+    _auto_enregistrement_visiteur(request, sejour)
+
+
 def send_message(emails, sujet, message):
     """Envoie un message libre (texte), un email par adresse, avec la Viale en reply-to.
 

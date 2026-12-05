@@ -16,6 +16,7 @@ from unfold.sections import TemplateSection
 from viale_manager.forms import (
     ReservationAddForm, SejourBreakDialogForm, SejourDatesDialogForm, SejourInlineForm, SejourInlineFormSet,
 )
+from viale_manager.mailing import send_sejour_valide
 from viale_manager.models import Reservations, Sejours, Visitors
 from viale_manager.stats import presences, presences_chart
 from .site import viale_admin
@@ -63,6 +64,20 @@ class SejourAdmin(ModelAdmin):
     change_list_template = 'viale_manager/admin/sejours_change_list.html'
 
     actions_row = ['action_placer', 'action_edit_dates', 'action_add_break', 'action_cancel']
+    actions = ['valider_demandes']
+
+    @admin.action(description='Valider les demandes sélectionnées', permissions=['change'])
+    def valider_demandes(self, request, queryset):
+        """Confirme les séjours non confirmés et prévient chaque visiteur par email."""
+        demandes = list(queryset.filter(confirmed=False).select_related('visitor', 'reservation'))
+        for sejour in demandes:
+            sejour.confirmed = True
+            sejour.save(update_fields=['confirmed', 'updated_at'])
+            send_sejour_valide(request, sejour)
+        if demandes:
+            messages.success(request, f'{len(demandes)} séjour(s) validé(s), visiteur(s) prévenu(s) par email.')
+        else:
+            messages.info(request, 'Aucune demande à valider parmi les séjours sélectionnés.')
 
     def _back_to_list(self, request):
         """Réponse d'un dialog htmx : recharge la liste (filtres conservés)."""

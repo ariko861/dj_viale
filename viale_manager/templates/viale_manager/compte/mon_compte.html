@@ -10,6 +10,10 @@
     <dt class="text-gray-500">Naissance</dt><dd>{{ visitor.date_de_naissance|date:"j F Y"|default:"—" }}</dd>
   </dl>
 
+  {% if visitor.auto_enregistrement %}
+  <a href="{% url 'compte_reserver' %}" class="inline-block mb-6 px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Réserver un séjour</a>
+  {% endif %}
+
   <h3 class="font-medium mb-2">Séjours en cours et à venir</h3>
   {% include "viale_manager/compte/_sejours.html" with sejours=a_venir vide="Aucun séjour prévu." %}
   <h3 class="font-medium mt-6 mb-2">Séjours passés</h3>

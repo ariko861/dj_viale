@@ -19,6 +19,9 @@
     </form>
     {% endif %}
   </div>
+  {% for message in messages %}
+  <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg p-3 mb-4 text-sm">{{ message }}</div>
+  {% endfor %}
   <div class="bg-white rounded-xl shadow-sm p-6">
     {% block content %}{% endblock %}
   </div>

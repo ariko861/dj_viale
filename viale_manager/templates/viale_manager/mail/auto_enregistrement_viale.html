@@ -1,0 +1,10 @@
+<h2>{% if sejour.confirmed %}Séjour auto-enregistré{% else %}Demande de séjour à valider{% endif %}</h2>
+<p>{{ sejour.visitor.prenom }} {{ sejour.visitor.nom }} a enregistré son séjour depuis son compte{% if not sejour.confirmed %} : il attend votre validation{% endif %}.</p>
+<p>Contact : {{ sejour.reservation.contact_email|default:"—" }} — {{ sejour.reservation.contact_phone|default:"—" }}</p>
+{% if sejour.reservation.remarques_visiteur %}<p>Remarques du visiteur : {{ sejour.reservation.remarques_visiteur|linebreaksbr }}</p>{% endif %}
+<ul>
+  <li>Arrivée : {{ sejour.arrival_date|date:"l j F Y" }} — Départ : {{ sejour.departure_date|date:"l j F Y" }}</li>
+  <li>Prix de la nuit : {{ sejour.price|default_if_none:"—" }} €</li>
+</ul>
+<p>{% if not sejour.confirmed %}Pour la valider : action « Valider les demandes sélectionnées » dans la liste des séjours, ou{% endif %}
+<a href="{{ admin_url }}">ouvrir le séjour</a> : {{ admin_url }}</p>

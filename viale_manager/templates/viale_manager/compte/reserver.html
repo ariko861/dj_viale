@@ -1,0 +1,47 @@
+{% extends "viale_manager/compte/base.html" %}
+{% block title %}Réserver un séjour{% endblock %}
+{% block heading %}Réserver un séjour{% endblock %}
+{% block content %}
+<p class="text-sm text-gray-600 mb-4">
+  Pour <strong>{{ visitor.prenom }} {{ visitor.nom }}</strong>{% if visitor.email %} · {{ visitor.email }}{% endif %}.
+  Ce formulaire n'enregistre que votre propre séjour ; pour d'autres personnes, contactez l'accueil.
+</p>
+
+{% if not ouvert %}
+  <p class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-sm">
+    L'enregistrement en ligne n'est pas ouvert pour le moment : contactez l'accueil de la Viale.
+  </p>
+{% else %}
+  {% if validation %}
+  <p class="text-sm text-gray-500 mb-4">Votre demande sera confirmée après validation par l'accueil.</p>
+  {% endif %}
+  {% for e in form.non_field_errors %}
+    <div class="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mb-4 text-sm">{{ e }}</div>
+  {% endfor %}
+  <form method="post">{% csrf_token %}
+    <div class="grid grid-cols-2 gap-4">
+      {% with field=form.arrival_date %}{% include "viale_manager/compte/_field.html" %}{% endwith %}
+      {% with field=form.departure_date %}{% include "viale_manager/compte/_field.html" %}{% endwith %}
+    </div>
+    <label class="block mb-4">
+      <span class="text-sm text-gray-600">{{ form.profile.label }}</span>
+      <select name="{{ form.profile.html_name }}" class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2 bg-white">
+        {% for value, label in form.profile.field.choices %}
+          <option value="{{ value }}"{% if form.profile.value|stringformat:"s" == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% for e in form.profile.errors %}<span class="block text-red-600 text-sm mt-1">{{ e }}</span>{% endfor %}
+    </label>
+    <label class="block mb-4">
+      <span class="text-sm text-gray-600">{{ form.remarques.label }} (facultatif)</span>
+      <textarea name="{{ form.remarques.html_name }}" rows="3" class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2">{{ form.remarques.value|default_if_none:'' }}</textarea>
+    </label>
+    <div class="flex items-center gap-4">
+      <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+        {% if validation %}Envoyer la demande{% else %}Confirmer le séjour{% endif %}
+      </button>
+      <a href="{% url 'compte' %}" class="text-sm text-gray-500 underline">Annuler</a>
+    </div>
+  </form>
+{% endif %}
+{% endblock %}

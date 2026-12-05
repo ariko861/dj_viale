@@ -1,0 +1,13 @@
+<h2>{% if en_attente %}Demande de séjour reçue{% else %}Séjour confirmé{% endif %}</h2>
+<p>Bonjour {{ sejour.visitor.prenom }},</p>
+{% if en_attente %}
+<p>Votre demande de séjour à la Viale a bien été reçue. L'accueil doit encore la valider : vous recevrez un email de confirmation.</p>
+{% else %}
+<p>Votre séjour à la Viale est confirmé.</p>
+{% endif %}
+<ul>
+  <li>Arrivée : {{ sejour.arrival_date|date:"l j F Y" }}</li>
+  <li>Départ : {{ sejour.departure_date|date:"l j F Y" }}</li>
+</ul>
+<p><a href="{{ compte_url }}">Voir mes séjours</a> : {{ compte_url }}</p>
+<p>Merci,<br>La Viale</p>

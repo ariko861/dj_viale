@@ -70,7 +70,7 @@ class VisitorAdmin(ModelAdmin):
     search_fields = ['nom', 'prenom', 'email', 'phone', 'contacts__value']
     inlines = [VisitorContactsInline]
     list_display = ['nom', 'prenom', 'date_de_naissance', 'email', 'phone', 'nb_sejours', 'confirmed']
-    list_filter = [DoublonsFilter, 'confirmed']
+    list_filter = [DoublonsFilter, 'confirmed', 'auto_enregistrement']
     readonly_fields = ['created_at', 'updated_at']
     actions = ['envoyer_email', 'fusionner', 'fusionner_doublons_evidents', 'fusionner_doublons_1er_janvier']
 

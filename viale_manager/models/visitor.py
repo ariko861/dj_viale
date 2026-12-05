@@ -25,6 +25,12 @@ class Visitors(models.Model):
         settings.AUTH_USER_MODEL, models.SET_NULL,
         blank=True, null=True, related_name='visiteur', verbose_name='compte',
     )
+    auto_enregistrement = models.BooleanField(
+        "peut s'enregistrer lui-même",
+        default=False,
+        help_text="Depuis son compte, le visiteur peut enregistrer ses propres séjours "
+                  "(dans la limite de présents réglée dans Configuration).",
+    )
 
     def __str__(self):
         return f"{str(self.nom).upper()} {self.prenom}"
