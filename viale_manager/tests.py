@@ -1858,7 +1858,9 @@ class ContactCroiseTests(TestCase):
 
     def test_accord_depuis_le_compte(self):
         url = reverse('compte_accepte_contact')
-        self.assertContains(self.client.get(reverse('compte')), f'action="{url}"')
+        compte = self.client.get(reverse('compte'))
+        self.assertContains(compte, f'action="{url}"')
+        self.assertContains(compte, "ne peut vous écrire qu'une seule fois")
         self.assertRedirects(self.client.post(url, {'accepte_contact': 'on'}), reverse('compte'))
         self.jean.refresh_from_db()
         self.assertTrue(self.jean.accepte_contact)

@@ -11,12 +11,16 @@
   </dl>
 
   {% if contact_croises %}
-  <form method="post" action="{% url 'compte_accepte_contact' %}" class="mb-6 text-sm flex flex-wrap items-center gap-x-4 gap-y-2">{% csrf_token %}
+  <form method="post" action="{% url 'compte_accepte_contact' %}" class="mb-6 text-sm flex flex-wrap items-center gap-x-4 gap-y-2 bg-gray-50 border border-gray-200 rounded-lg p-3">{% csrf_token %}
     <label class="flex items-center gap-2">
       <input type="checkbox" name="accepte_contact" {% if visitor.accepte_contact %}checked{% endif %} class="rounded border-gray-300">
       J'accepte d'être contacté par un autre visiteur de la Viale que j'aurais croisé pendant mon séjour.
     </label>
     <button type="submit" class="lien">Enregistrer</button>
+    <p class="basis-full text-gray-500 pl-6">
+      Votre adresse email ne lui est pas communiquée : son message vous parvient via la Viale.
+      Chaque personne ne peut vous écrire qu'une seule fois.
+    </p>
   </form>
   {% endif %}
 
