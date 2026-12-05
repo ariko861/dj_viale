@@ -17,6 +17,7 @@ urlpatterns = [
     ),
     path('compte/', compte.mon_compte, name='compte'),
     path('compte/reserver/', compte.reserver, name='compte_reserver'),
+    path('compte/sejours/<int:pk>/dates/', compte.changer_dates, name='compte_changer_dates'),
     path('compte/inscription/', compte.InscriptionView.as_view(), name='compte_inscription'),
     path('compte/inscription/envoyee/', compte.InscriptionEnvoyeeView.as_view(), name='compte_inscription_envoyee'),
     path('compte/activer/<uidb64>/<token>/', compte.ActivationView.as_view(), name='compte_activer'),

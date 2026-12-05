@@ -1463,6 +1463,122 @@ class DemandesAValiderTests(TestCase):
         self.assertContains(page, f'href="{placement}?next=')
 
 
+@override_config(VIALE_EMAIL='accueil@viale.test')
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class ChangementDatesTests(TestCase):
+    """Un visiteur demande de nouvelles dates pour un séjour à venir ; l'accueil valide ou refuse."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='jean@example.com', password='x')
+        self.jean = Visitors.objects.create(nom='Dupont', prenom='Jean', email='jean@example.com',
+                                            confirmed=True, user=self.user)
+        self.d = date.today() + timedelta(days=10)
+        self.sejour = Sejours.objects.create(
+            reservation=_reservation(contact_email='groupe@example.com'), visitor=self.jean,
+            arrival_date=self.d, departure_date=self.d + timedelta(days=5), confirmed=True,
+        )
+        self.url = reverse('compte_changer_dates', args=[self.sejour.id])
+        self.client.force_login(self.user)
+
+    def demander(self, arrivee=2, depart=8, sejour=None, **data):
+        url = reverse('compte_changer_dates', args=[sejour.id]) if sejour else self.url
+        return self.client.post(url, {
+            'arrival_date': (self.d + timedelta(days=arrivee)).isoformat(),
+            'departure_date': (self.d + timedelta(days=depart)).isoformat(), **data,
+        })
+
+    def action(self, nom, **data):
+        admin, _ = User.objects.get_or_create(username='admin', defaults={'is_staff': True, 'is_superuser': True})
+        self.client.force_login(admin)
+        url = reverse(f'viale_manager:viale_manager_sejours_action_{nom}', args=[self.sejour.id])
+        return self.client.post(url, {'_form_submitted': 'on', **data})
+
+    def test_lien_seulement_sur_les_sejours_a_venir(self):
+        passe = Sejours.objects.create(
+            reservation=_reservation(), visitor=self.jean, arrival_date=date.today() - timedelta(days=3),
+            departure_date=date.today() + timedelta(days=1),
+        )
+        page = self.client.get(reverse('compte'))
+        self.assertContains(page, self.url)
+        self.assertNotContains(page, reverse('compte_changer_dates', args=[passe.id]))
+        self.assertEqual(self.client.get(reverse('compte_changer_dates', args=[passe.id])).status_code, 404)
+
+    def test_pas_sur_le_sejour_d_un_autre(self):
+        self.client.force_login(User.objects.create_user(username='paul@example.com'))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        paul = Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=True,
+                                       user=User.objects.create_user(username='paul2@example.com'))
+        self.client.force_login(paul.user)
+        self.assertEqual(self.demander().status_code, 404)
+        self.sejour.refresh_from_db()
+        self.assertFalse(self.sejour.changement_en_attente)
+
+    def test_demande_enregistree_et_viale_prevenue(self):
+        resp = self.demander(motif='Train annulé')
+        self.assertRedirects(resp, reverse('compte'), fetch_redirect_response=False)
+        self.sejour.refresh_from_db()
+        self.assertEqual(self.sejour.arrival_date, self.d)
+        self.assertEqual((self.sejour.arrivee_demandee, self.sejour.depart_demande, self.sejour.motif_changement),
+                         (self.d + timedelta(days=2), self.d + timedelta(days=8), 'Train annulé'))
+        self.assertEqual([m.to for m in mail.outbox], [['accueil@viale.test']])
+        self.assertEqual(mail.outbox[0].reply_to, ['jean@example.com'])
+        self.assertIn('Train annulé', mail.outbox[0].body)
+        self.assertContains(self.client.get(reverse('compte')), 'Changement demandé')
+        self.assertEqual(list(Sejours.objects.demandes()), [self.sejour])
+
+    def test_dates_invalides(self):
+        self.assertContains(self.demander(depart=2), 'La date de départ doit être après')
+        self.assertContains(self.demander(arrivee=-11), 'passé')
+        self.assertContains(self.demander(arrivee=0, depart=5), 'déjà les dates')
+        Sejours.objects.create(reservation=_reservation(), visitor=self.jean,
+                               arrival_date=self.d + timedelta(days=20), departure_date=self.d + timedelta(days=25))
+        self.assertContains(self.demander(arrivee=3, depart=21), 'déjà un autre séjour')
+        self.sejour.refresh_from_db()
+        self.assertFalse(self.sejour.changement_en_attente)
+
+    def test_valider_le_changement(self):
+        self.demander()
+        mail.outbox.clear()
+        resp = self.action('valider_dates')
+        self.assertEqual(resp.headers['HX-Redirect'],
+                         reverse('viale_manager:viale_manager_sejours_change', args=[self.sejour.id]))
+        self.sejour.refresh_from_db()
+        self.assertEqual((self.sejour.arrival_date, self.sejour.departure_date),
+                         (self.d + timedelta(days=2), self.d + timedelta(days=8)))
+        self.assertFalse(self.sejour.changement_en_attente)
+        self.assertEqual([m.to for m in mail.outbox], [['jean@example.com']])
+        self.assertIn('accepté', mail.outbox[0].subject)
+
+    def test_refuser_le_changement(self):
+        self.demander()
+        mail.outbox.clear()
+        self.action('refuser_dates', motif='Maison complète.')
+        self.sejour.refresh_from_db()
+        self.assertEqual((self.sejour.arrival_date, self.sejour.departure_date), (self.d, self.d + timedelta(days=5)))
+        self.assertFalse(self.sejour.changement_en_attente)
+        self.assertEqual([m.to for m in mail.outbox], [['jean@example.com']])
+        self.assertIn('refusé', mail.outbox[0].subject)
+        self.assertIn('Maison complète.', mail.outbox[0].body)
+
+    def test_boutons_seulement_avec_une_demande(self):
+        self.client.force_login(User.objects.create_superuser(username='admin', password='x'))
+        fiche = reverse('viale_manager:viale_manager_sejours_change', args=[self.sejour.id])
+        self.assertNotContains(self.client.get(fiche), 'Valider le changement de dates')
+        self.action('valider_dates')
+        self.sejour.refresh_from_db()
+        self.assertEqual(self.sejour.arrival_date, self.d)
+        self.assertEqual(mail.outbox, [])
+        self.client.force_login(self.user)
+        self.demander()
+        self.client.force_login(User.objects.get(username='admin'))
+        page = self.client.get(fiche)
+        self.assertContains(page, 'Valider le changement de dates')
+        self.assertContains(page, 'Refuser le changement de dates')
+
+
 @override_settings(STORAGES={
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},

@@ -18,7 +18,9 @@ from viale_manager.forms import (
     ReservationAddForm, SejourBreakDialogForm, SejourDatesDialogForm, SejourInlineForm, SejourInlineFormSet,
     SejourRefusDialogForm,
 )
-from viale_manager.mailing import send_demande_refusee, send_sejour_valide
+from viale_manager.mailing import (
+    send_changement_dates_reponse, send_demande_refusee, send_sejour_valide,
+)
 from viale_manager.models import Reservations, Sejours, Visitors
 from viale_manager.stats import presences, presences_chart
 from .site import viale_admin
@@ -63,11 +65,11 @@ class SejourAdmin(ModelAdmin):
     list_select_related = ['visitor', 'room', 'reservation']
     ordering = ['arrival_date', '-reservation_id']
     date_hierarchy = 'arrival_date'
-    readonly_fields = ['visitor', 'reservation', 'created_at', 'updated_at']
+    readonly_fields = ['visitor', 'reservation', 'changement_dates', 'created_at', 'updated_at']
     list_sections = [ReservationSection]
     change_list_template = 'viale_manager/admin/sejours_change_list.html'
 
-    actions_detail = ['action_valider', 'action_refuser']
+    actions_detail = ['action_valider', 'action_refuser', 'action_valider_dates', 'action_refuser_dates']
     actions_row = ['action_placer', 'action_edit_dates', 'action_add_break',
                    'action_cancel']
     actions = ['valider_demandes']
@@ -133,6 +135,57 @@ class SejourAdmin(ModelAdmin):
         messages.warning(request, f'Demande de {sejour.visitor} refusée : le visiteur est prévenu par email.')
         url = reverse('viale_manager:viale_manager_sejours_changelist') + '?periode=demandes'
         return HttpResponse(headers={'HX-Redirect': url})
+
+    def has_changement_dates_permission(self, request, object_id=None):
+        """Seulement sur la fiche d'un séjour dont le visiteur a demandé de nouvelles dates."""
+        return (self.has_change_permission(request) and object_id is not None
+                and Sejours.objects.filter(pk=object_id, arrivee_demandee__isnull=False).exists())
+
+    def _repondre_changement(self, request, object_id, valide, motif=''):
+        """Applique (si ``valide``) puis efface la demande de changement de dates, et prévient le visiteur."""
+        sejour = Sejours.objects.select_related('visitor__user').get(pk=object_id)
+        arrivee, depart = sejour.arrivee_demandee, sejour.depart_demande
+        if valide:
+            sejour.arrival_date, sejour.departure_date = arrivee, depart
+        sejour.arrivee_demandee = sejour.depart_demande = sejour.motif_changement = None
+        sejour.save(update_fields=['arrival_date', 'departure_date', 'arrivee_demandee', 'depart_demande',
+                                   'motif_changement', 'updated_at'])
+        send_changement_dates_reponse(request, sejour, valide, arrivee, depart, motif)
+        return sejour
+
+    @action(
+        description='Valider le changement de dates', icon='event_available', permissions=['changement_dates'],
+        variant=ActionVariant.SUCCESS,
+        dialog={'title': 'Valider le changement de dates',
+                'description': 'Le séjour prend les dates demandées et le visiteur est prévenu par email. '
+                               'Vérifiez la chambre : elle reste attribuée.',
+                'form_class': BaseDialogForm, 'form_submit_text': 'Valider'},
+    )
+    def action_valider_dates(self, request, form, object_id):
+        sejour = self._repondre_changement(request, object_id, valide=True)
+        messages.success(request, f'Nouvelles dates de {sejour.visitor} validées : le visiteur est prévenu par email.')
+        url = reverse('viale_manager:viale_manager_sejours_change', args=[object_id])
+        return HttpResponse(headers={'HX-Redirect': url})
+
+    @action(
+        description='Refuser le changement de dates', icon='event_busy', permissions=['changement_dates'],
+        variant=ActionVariant.DANGER,
+        dialog={'title': 'Refuser le changement de dates',
+                'description': 'Le séjour garde ses dates et le visiteur reçoit un email de refus.',
+                'form_class': SejourRefusDialogForm, 'form_submit_text': 'Refuser'},
+    )
+    def action_refuser_dates(self, request, form, object_id):
+        sejour = self._repondre_changement(request, object_id, valide=False, motif=form.cleaned_data['motif'])
+        messages.warning(request, f'Changement de dates de {sejour.visitor} refusé : le visiteur est prévenu par email.')
+        url = reverse('viale_manager:viale_manager_sejours_change', args=[object_id])
+        return HttpResponse(headers={'HX-Redirect': url})
+
+    @admin.display(description='Changement de dates demandé')
+    def changement_dates(self, obj):
+        if not obj.changement_en_attente:
+            return '—'
+        motif = f' — motif : {obj.motif_changement}' if obj.motif_changement else ''
+        return f'Du {obj.arrivee_demandee:%d/%m/%Y} au {obj.depart_demande:%d/%m/%Y}{motif}'
 
     @action(description='Placer en chambre', icon='bed', permissions=['change'])
     def action_placer(self, request, object_id):

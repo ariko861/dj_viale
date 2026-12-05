@@ -11,12 +11,12 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 
 from viale_manager.auto_enregistrement import LimiteAtteinte, enregistrer
-from viale_manager.forms import ActivationForm, AutoEnregistrementForm, ConnexionForm, InscriptionForm
-from viale_manager.mailing import send_auto_enregistrement
+from viale_manager.forms import ActivationForm, AutoEnregistrementForm, ChangementDatesForm, ConnexionForm, InscriptionForm
+from viale_manager.mailing import send_auto_enregistrement, send_changement_dates_demande
 from viale_manager.models import Sejours
 
 
@@ -56,7 +56,7 @@ def mon_compte(request):
     )
     today = date.today()
     return render(request, 'viale_manager/compte/mon_compte.html', {
-        'visitor': visitor,
+        'visitor': visitor, 'aujourdhui': today,
         'a_venir': [s for s in sejours if s.departure_date is None or s.departure_date >= today],
         'passes': [s for s in sejours if s.departure_date is not None and s.departure_date < today],
     })
@@ -88,3 +88,26 @@ def reserver(request):
         'visitor': visitor, 'form': form, 'ouvert': ouvert,
         'validation': config.VIALE_AUTO_ENREGISTREMENT_VALIDATION,
     })
+
+
+@login_required(login_url=reverse_lazy('compte_connexion'))
+def changer_dates(request, pk):
+    """Demande de changement de dates d'un séjour pas encore commencé, à valider par l'accueil.
+
+    Une nouvelle demande remplace celle encore en attente.
+    """
+    visitor = getattr(request.user, 'visiteur', None)
+    if visitor is None:
+        raise PermissionDenied
+    sejour = get_object_or_404(Sejours, pk=pk, visitor=visitor, arrival_date__gt=date.today())
+    form = ChangementDatesForm(request.POST or None, sejour=sejour)
+    if request.method == 'POST' and form.is_valid():
+        data = form.cleaned_data
+        sejour.arrivee_demandee = data['arrival_date']
+        sejour.depart_demande = data['departure_date']
+        sejour.motif_changement = data['motif'] or None
+        sejour.save(update_fields=['arrivee_demandee', 'depart_demande', 'motif_changement', 'updated_at'])
+        send_changement_dates_demande(request, sejour)
+        messages.success(request, "Demande de changement de dates envoyée : l'accueil doit encore la valider.")
+        return redirect('compte')
+    return render(request, 'viale_manager/compte/changer_dates.html', {'sejour': sejour, 'form': form})

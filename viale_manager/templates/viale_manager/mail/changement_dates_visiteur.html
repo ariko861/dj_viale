@@ -1,0 +1,12 @@
+<h2>Changement de dates {% if valide %}accepté{% else %}refusé{% endif %}</h2>
+<p>Bonjour {{ sejour.visitor.prenom }},</p>
+{% if valide %}
+<p>Votre séjour à la Viale a bien été déplacé : vous êtes attendu du {{ arrivee|date:"l j F Y" }} au {{ depart|date:"l j F Y" }}.</p>
+{% else %}
+<p>Votre demande de déplacer votre séjour du {{ arrivee|date:"l j F Y" }} au {{ depart|date:"l j F Y" }} n'a pas pu être acceptée.
+Votre séjour reste prévu du {{ sejour.arrival_date|date:"l j F Y" }} au {{ sejour.departure_date|date:"l j F Y"|default:"—" }}.</p>
+{% if motif %}<p>Motif : {{ motif|linebreaksbr }}</p>{% endif %}
+<p>N'hésitez pas à répondre à cet email ou à contacter l'accueil.</p>
+{% endif %}
+<p>Vos séjours : <a href="{{ compte_url }}">{{ compte_url }}</a></p>
+<p>Merci,<br>La Viale</p>

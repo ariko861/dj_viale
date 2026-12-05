@@ -347,3 +347,41 @@ class AutoEnregistrementForm(forms.Form):
               .filter(Q(departure_date__gt=arrivee) | Q(departure_date__isnull=True)).exists()):
             raise forms.ValidationError("Vous avez déjà un séjour sur ces dates.")
         return cleaned
+
+
+class ChangementDatesForm(forms.Form):
+    """Nouvelles dates qu'un visiteur demande pour un de ses séjours à venir.
+
+    :param sejour: séjour concerné ; les autres séjours du visiteur ne doivent pas chevaucher les nouvelles dates.
+    """
+
+    arrival_date = forms.DateField(label="Nouvelle date d'arrivée", widget=forms.DateInput(attrs={'type': 'date'}))
+    departure_date = forms.DateField(label='Nouvelle date de départ', widget=forms.DateInput(attrs={'type': 'date'}))
+    motif = forms.CharField(label='Motif', required=False, widget=forms.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, sejour, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sejour = sejour
+        self.fields['arrival_date'].initial = sejour.arrivee_demandee or sejour.arrival_date
+        self.fields['departure_date'].initial = sejour.depart_demande or sejour.departure_date
+
+    def clean(self):
+        from datetime import date
+
+        from django.db.models import Q
+
+        cleaned = super().clean()
+        arrivee, depart = cleaned.get('arrival_date'), cleaned.get('departure_date')
+        if not (arrivee and depart):
+            return cleaned
+        if arrivee < date.today():
+            self.add_error('arrival_date', "La date d'arrivée ne peut pas être dans le passé.")
+        elif depart <= arrivee:
+            self.add_error('departure_date', "La date de départ doit être après la date d'arrivée.")
+        elif (arrivee, depart) == (self.sejour.arrival_date, self.sejour.departure_date):
+            raise forms.ValidationError('Ce sont déjà les dates de votre séjour.')
+        elif (Sejours.objects.filter(visitor=self.sejour.visitor, arrival_date__lt=depart)
+              .filter(Q(departure_date__gt=arrivee) | Q(departure_date__isnull=True))
+              .exclude(pk=self.sejour.pk).exists()):
+            raise forms.ValidationError("Vous avez déjà un autre séjour sur ces dates.")
+        return cleaned

@@ -15,7 +15,9 @@ class SejoursQuerySet(models.QuerySet):
 
     def demandes(self):
         """Demandes d'auto-enregistrement non terminées qui attendent la validation de l'accueil."""
-        return self.actifs().filter(demande=True, confirmed=False)
+        return self.actifs().filter(
+            models.Q(demande=True, confirmed=False) | models.Q(arrivee_demandee__isnull=False)
+        )
 
     def presents(self):
         """Séjours en cours aujourd'hui."""
@@ -66,6 +68,12 @@ class Sejours(models.Model):
         'demande du visiteur', default=False, editable=False,
         help_text="Séjour enregistré par le visiteur depuis son compte (auto-enregistrement).",
     )
+    arrivee_demandee = models.DateField(
+        "arrivée demandée", blank=True, null=True, editable=False,
+        help_text="Changement de dates demandé par le visiteur, en attente de l'accueil.",
+    )
+    depart_demande = models.DateField("départ demandé", blank=True, null=True, editable=False)
+    motif_changement = models.TextField("motif du changement", blank=True, null=True, editable=False)
     remove_from_stats = models.BooleanField(verbose_name="retirer des statistiques", default=False)
     arrival_date = models.DateField(verbose_name="date d'arrivée")
     departure_date = models.DateField(blank=True, null=True, verbose_name="date de départ")
@@ -90,6 +98,10 @@ class Sejours(models.Model):
             return None
         return self.nuitees * self.price
 
+
+    @property
+    def changement_en_attente(self) -> bool:
+        return self.arrivee_demandee is not None
 
     def create_break(self, begin, end):
         """Coupe le séjour par une absence du ``begin`` au ``end``.

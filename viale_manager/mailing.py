@@ -205,3 +205,43 @@ def send_message(emails, sujet, message):
         else:
             echecs.append(email)
     return envoyes, echecs
+
+
+def _email_visiteur(sejour):
+    """Adresse du visiteur lui-même : sa fiche, sinon son compte."""
+    visitor = sejour.visitor
+    return visitor.email or (visitor.user.email if visitor.user else None)
+
+
+def send_changement_dates_demande(request, sejour):
+    """Prévient la Viale qu'un visiteur demande à changer les dates de son séjour."""
+    if not config.VIALE_EMAIL:
+        return
+    _send_html(
+        'Changement de dates à valider',
+        'viale_manager/mail/changement_dates_viale.html',
+        {'sejour': sejour,
+         'admin_url': request.build_absolute_uri(
+             reverse('viale_manager:viale_manager_sejours_change', args=[sejour.id]))},
+        to=[config.VIALE_EMAIL],
+        reply_to=_email_visiteur(sejour),
+    )
+
+
+def send_changement_dates_reponse(request, sejour, valide, arrivee, depart, motif=''):
+    """Prévient le visiteur que l'accueil a validé ou refusé son changement de dates.
+
+    :param arrivee: arrivée demandée (la demande est déjà effacée du séjour).
+    :param depart: départ demandé.
+    """
+    email = _email_visiteur(sejour)
+    if not email:
+        return
+    _send_html(
+        'Changement de dates accepté' if valide else 'Changement de dates refusé',
+        'viale_manager/mail/changement_dates_visiteur.html',
+        {'sejour': sejour, 'valide': valide, 'arrivee': arrivee, 'depart': depart, 'motif': motif,
+         'compte_url': request.build_absolute_uri(reverse('compte'))},
+        to=[email],
+        reply_to=config.VIALE_EMAIL,
+    )

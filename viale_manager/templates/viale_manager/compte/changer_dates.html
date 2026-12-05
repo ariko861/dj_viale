@@ -1,0 +1,31 @@
+{% extends "viale_manager/compte/base.html" %}
+{% block title %}Changer les dates du séjour{% endblock %}
+{% block heading %}Changer les dates du séjour{% endblock %}
+{% block content %}
+<p class="text-sm text-gray-600 mb-4">
+  Séjour prévu du <strong>{{ sejour.arrival_date|date:"j F Y" }}</strong> au <strong>{{ sejour.departure_date|date:"j F Y"|default:"—" }}</strong>.
+  Les nouvelles dates s'appliqueront après validation par l'accueil.
+</p>
+{% if sejour.changement_en_attente %}
+<p class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 mb-4 text-sm">
+  Une demande est déjà en attente (du {{ sejour.arrivee_demandee|date:"j F Y" }} au {{ sejour.depart_demande|date:"j F Y" }}) : une nouvelle demande la remplace.
+</p>
+{% endif %}
+{% for e in form.non_field_errors %}
+  <div class="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mb-4 text-sm">{{ e }}</div>
+{% endfor %}
+<form method="post">{% csrf_token %}
+  <div class="grid grid-cols-2 gap-4">
+    {% with field=form.arrival_date %}{% include "viale_manager/compte/_field.html" %}{% endwith %}
+    {% with field=form.departure_date %}{% include "viale_manager/compte/_field.html" %}{% endwith %}
+  </div>
+  <label class="block mb-4">
+    <span class="text-sm text-gray-600">{{ form.motif.label }} (facultatif)</span>
+    <textarea name="{{ form.motif.html_name }}" rows="3" class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2">{{ form.motif.value|default_if_none:'' }}</textarea>
+  </label>
+  <div class="flex items-center gap-4">
+    <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Envoyer la demande</button>
+    <a href="{% url 'compte' %}" class="lien text-sm">Annuler</a>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,9 @@
+<h2>Changement de dates à valider</h2>
+<p>{{ sejour.visitor.prenom }} {{ sejour.visitor.nom }} demande à changer les dates de son séjour.</p>
+<ul>
+  <li>Dates actuelles : du {{ sejour.arrival_date|date:"l j F Y" }} au {{ sejour.departure_date|date:"l j F Y"|default:"—" }}</li>
+  <li>Dates demandées : du {{ sejour.arrivee_demandee|date:"l j F Y" }} au {{ sejour.depart_demande|date:"l j F Y" }}</li>
+</ul>
+{% if sejour.motif_changement %}<p>Motif : {{ sejour.motif_changement|linebreaksbr }}</p>{% endif %}
+<p>Pour la traiter : ouvrez <a href="{{ admin_url }}">la fiche du séjour</a> et choisissez « Valider le changement de dates » ou « Refuser le changement de dates ».</p>
+<p>{{ admin_url }}</p>

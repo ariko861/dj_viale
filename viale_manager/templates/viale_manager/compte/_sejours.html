@@ -2,7 +2,9 @@
   {% for s in sejours %}
   <li class="py-2 flex justify-between gap-4">
     <span>Du {{ s.arrival_date|date:"j F Y" }} au {{ s.departure_date|date:"j F Y"|default:"—" }}
-      {% if not s.confirmed %}<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">en attente de validation</span>{% endif %}</span>
+      {% if not s.confirmed %}<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">en attente de validation</span>{% endif %}
+      {% if s.changement_en_attente %}<span class="block text-xs text-amber-800 mt-0.5">Changement demandé : du {{ s.arrivee_demandee|date:"j F Y" }} au {{ s.depart_demande|date:"j F Y" }}, en attente de validation</span>{% endif %}
+      {% if s.arrival_date > aujourdhui %}<a href="{% url 'compte_changer_dates' s.pk %}" class="lien block text-xs mt-0.5">Demander un changement de dates</a>{% endif %}</span>
     <span class="text-gray-500">{% if s.nuitees is not None %}{{ s.nuitees }} nuit{{ s.nuitees|pluralize }}{% endif %}</span>
   </li>
   {% empty %}
