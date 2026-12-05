@@ -1,0 +1,19 @@
+{% extends "viale_manager/compte/base.html" %}
+{% block title %}Annuler le séjour{% endblock %}
+{% block heading %}Annuler le séjour{% endblock %}
+{% block content %}
+<p class="text-sm text-gray-600 mb-4">
+  Voulez-vous vraiment annuler votre séjour du <strong>{{ sejour.arrival_date|date:"j F Y" }}</strong> au <strong>{{ sejour.departure_date|date:"j F Y"|default:"—" }}</strong> ?
+  Il sera supprimé immédiatement et l'accueil en sera prévenu.
+</p>
+<form method="post">{% csrf_token %}
+  <label class="block mb-4">
+    <span class="text-sm text-gray-600">Message pour l'accueil (facultatif)</span>
+    <textarea name="message" rows="3" class="mt-1 w-full rounded-lg border-gray-300 border px-3 py-2"></textarea>
+  </label>
+  <div class="flex items-center gap-4">
+    <button type="submit" class="px-5 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700">Annuler le séjour</button>
+    <a href="{% url 'compte' %}" class="lien text-sm">Garder le séjour</a>
+  </div>
+</form>
+{% endblock %}

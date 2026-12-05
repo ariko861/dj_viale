@@ -1,0 +1,4 @@
+<h2>Séjour annulé par le visiteur</h2>
+<p>{{ sejour.visitor.prenom }} {{ sejour.visitor.nom }} a annulé depuis son compte son séjour du {{ sejour.arrival_date|date:"l j F Y" }} au {{ sejour.departure_date|date:"l j F Y"|default:"—" }}{% if sejour.room %} (chambre {{ sejour.room }}){% endif %}.</p>
+{% if message %}<p>Message : {{ message|linebreaksbr }}</p>{% endif %}
+<p>Le séjour a été supprimé.</p>

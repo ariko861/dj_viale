@@ -245,3 +245,15 @@ def send_changement_dates_reponse(request, sejour, valide, arrivee, depart, moti
         to=[email],
         reply_to=config.VIALE_EMAIL,
     )
+
+
+def send_sejour_annule(sejour, message=''):
+    """Prévient la Viale et le visiteur que celui-ci a annulé son séjour (déjà supprimé)."""
+    context = {'sejour': sejour, 'message': message}
+    email = _email_visiteur(sejour)
+    if config.VIALE_EMAIL:
+        _send_html('Séjour annulé par le visiteur', 'viale_manager/mail/annulation_viale.html', context,
+                   to=[config.VIALE_EMAIL], reply_to=email)
+    if email:
+        _send_html('Votre séjour est annulé', 'viale_manager/mail/annulation_visiteur.html', context,
+                   to=[email], reply_to=config.VIALE_EMAIL)

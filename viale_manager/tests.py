@@ -1563,6 +1563,41 @@ class ChangementDatesTests(TestCase):
         self.assertIn('refusé', mail.outbox[0].subject)
         self.assertIn('Maison complète.', mail.outbox[0].body)
 
+    def test_annuler_le_sejour(self):
+        self.assertContains(self.client.get(reverse('compte')), reverse('compte_annuler', args=[self.sejour.id]))
+        url = reverse('compte_annuler', args=[self.sejour.id])
+        self.assertContains(self.client.get(url), 'Voulez-vous vraiment annuler')
+        self.assertTrue(Sejours.objects.filter(pk=self.sejour.pk).exists())
+        reservation_id = self.sejour.reservation_id
+        resp = self.client.post(url, {'message': 'Empêchement familial'})
+        self.assertRedirects(resp, reverse('compte'), fetch_redirect_response=False)
+        self.assertFalse(Sejours.objects.filter(pk=self.sejour.pk).exists())
+        self.assertFalse(Reservations.objects.filter(pk=reservation_id).exists())
+        mails = {m.to[0]: m for m in mail.outbox}
+        self.assertEqual(sorted(mails), ['accueil@viale.test', 'jean@example.com'])
+        self.assertIn('Empêchement familial', mails['accueil@viale.test'].body)
+        self.assertNotIn('Empêchement familial', mails['jean@example.com'].body)
+        self.assertIn('annulé', mails['jean@example.com'].subject)
+
+    def test_annuler_garde_la_reservation_des_autres(self):
+        autre = Sejours.objects.create(
+            reservation=self.sejour.reservation, arrival_date=self.d,
+            visitor=Visitors.objects.create(nom='Martin', prenom='Paul', confirmed=False),
+        )
+        self.client.post(reverse('compte_annuler', args=[self.sejour.id]))
+        self.assertTrue(Sejours.objects.filter(pk=autre.pk).exists())
+
+    def test_annuler_impossible_hors_sejour_a_venir(self):
+        passe = Sejours.objects.create(
+            reservation=_reservation(), visitor=self.jean, arrival_date=date.today(),
+            departure_date=date.today() + timedelta(days=1),
+        )
+        self.assertEqual(self.client.post(reverse('compte_annuler', args=[passe.id])).status_code, 404)
+        self.client.force_login(User.objects.create_user(username='paul@example.com'))
+        self.assertEqual(self.client.post(reverse('compte_annuler', args=[self.sejour.id])).status_code, 403)
+        self.assertEqual(Sejours.objects.filter(visitor=self.jean).count(), 2)
+        self.assertEqual(mail.outbox, [])
+
     def test_boutons_seulement_avec_une_demande(self):
         self.client.force_login(User.objects.create_superuser(username='admin', password='x'))
         fiche = reverse('viale_manager:viale_manager_sejours_change', args=[self.sejour.id])

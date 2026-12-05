@@ -16,7 +16,7 @@ from django.urls import reverse_lazy
 
 from viale_manager.auto_enregistrement import LimiteAtteinte, enregistrer
 from viale_manager.forms import ActivationForm, AutoEnregistrementForm, ChangementDatesForm, ConnexionForm, InscriptionForm
-from viale_manager.mailing import send_auto_enregistrement, send_changement_dates_demande
+from viale_manager.mailing import send_auto_enregistrement, send_changement_dates_demande, send_sejour_annule
 from viale_manager.models import Sejours
 
 
@@ -90,16 +90,40 @@ def reserver(request):
     })
 
 
+def _sejour_a_venir(request, pk):
+    """Séjour pas encore commencé du visiteur connecté, sinon 403 (pas de fiche) ou 404."""
+    visitor = getattr(request.user, 'visiteur', None)
+    if visitor is None:
+        raise PermissionDenied
+    return get_object_or_404(Sejours.objects.select_related('visitor__user', 'room'),
+                             pk=pk, visitor=visitor, arrival_date__gt=date.today())
+
+
+@login_required(login_url=reverse_lazy('compte_connexion'))
+def annuler(request, pk):
+    """Le visiteur annule un séjour pas encore commencé : il est supprimé aussitôt.
+
+    La réservation part avec lui si elle ne contient pas d'autre séjour.
+    """
+    sejour = _sejour_a_venir(request, pk)
+    if request.method == 'POST':
+        reservation = sejour.reservation
+        sejour.delete()
+        if not Sejours.objects.filter(reservation=reservation).exists():
+            reservation.delete()
+        send_sejour_annule(sejour, request.POST.get('message', '').strip())
+        messages.success(request, "Séjour annulé : l'accueil est prévenu et vous recevez une confirmation par email.")
+        return redirect('compte')
+    return render(request, 'viale_manager/compte/annuler.html', {'sejour': sejour})
+
+
 @login_required(login_url=reverse_lazy('compte_connexion'))
 def changer_dates(request, pk):
     """Demande de changement de dates d'un séjour pas encore commencé, à valider par l'accueil.
 
     Une nouvelle demande remplace celle encore en attente.
     """
-    visitor = getattr(request.user, 'visiteur', None)
-    if visitor is None:
-        raise PermissionDenied
-    sejour = get_object_or_404(Sejours, pk=pk, visitor=visitor, arrival_date__gt=date.today())
+    sejour = _sejour_a_venir(request, pk)
     form = ChangementDatesForm(request.POST or None, sejour=sejour)
     if request.method == 'POST' and form.is_valid():
         data = form.cleaned_data

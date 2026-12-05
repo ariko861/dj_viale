@@ -1,0 +1,5 @@
+<h2>Séjour annulé</h2>
+<p>Bonjour {{ sejour.visitor.prenom }},</p>
+<p>Votre séjour à la Viale du {{ sejour.arrival_date|date:"l j F Y" }} au {{ sejour.departure_date|date:"l j F Y"|default:"—" }} est bien annulé.</p>
+<p>Pour toute question, répondez simplement à cet email.</p>
+<p>Merci,<br>La Viale</p>
