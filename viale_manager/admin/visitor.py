@@ -90,7 +90,8 @@ class VisitorAdmin(ModelAdmin):
     list_display = ['nom', 'prenom', 'date_de_naissance', 'email', 'phone', 'nb_sejours', 'confirmed']
     list_filter = [DoublonsFilter, VenuesFilter, 'confirmed', 'auto_enregistrement']
     list_filter_submit = True
-    readonly_fields = ['created_at', 'updated_at']
+    # Le consentement ne se donne que depuis le compte du visiteur.
+    readonly_fields = ['accepte_contact', 'created_at', 'updated_at']
     actions = ['envoyer_email', 'autoriser_auto_enregistrement', 'retirer_auto_enregistrement',
                'fusionner', 'fusionner_doublons_evidents', 'fusionner_doublons_1er_janvier']
 

@@ -3,4 +3,5 @@
 <p>{{ nom_expediteur }}, que vous avez croisé·e à la Viale{% if contact.sejour %} entre le {{ contact.sejour.arrival_date|date:"j F Y" }} et le {{ contact.sejour.departure_date|date:"j F Y" }}{% endif %}, vous a écrit via le site de la Viale :</p>
 <blockquote style="border-left: 3px solid #ccc; margin: 1em 0; padding-left: 1em;">{{ contact.message|linebreaksbr }}</blockquote>
 <p>Votre adresse ne lui a pas été communiquée. Si vous répondez à cet email, votre réponse lui parviendra directement, avec votre adresse.</p>
+<p>Vous recevez ce message parce que vous avez accepté d'être contacté par les visiteurs croisés à la Viale ; vous pouvez retirer cet accord depuis votre compte.</p>
 <p>La Viale</p>

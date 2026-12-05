@@ -64,10 +64,25 @@ def mon_compte(request):
     )
     today = date.today()
     return render(request, 'viale_manager/compte/mon_compte.html', {
-        'visitor': visitor, 'aujourdhui': today,
+        'visitor': visitor, 'aujourdhui': today, 'contact_croises': config.VIALE_CONTACT_CROISES,
         'a_venir': [s for s in sejours if s.departure_date is None or s.departure_date >= today],
         'passes': [s for s in sejours if s.departure_date is not None and s.departure_date < today],
     })
+
+
+@login_required(login_url=reverse_lazy('compte_connexion'))
+def accepte_contact(request):
+    """Le visiteur accepte ou refuse d'être contacté par les personnes croisées pendant ses séjours."""
+    visitor = getattr(request.user, 'visiteur', None)
+    if visitor is None:
+        raise PermissionDenied
+    if not config.VIALE_CONTACT_CROISES:
+        raise Http404
+    if request.method == 'POST':
+        visitor.accepte_contact = request.POST.get('accepte_contact') == 'on'
+        visitor.save(update_fields=['accepte_contact', 'updated_at'])
+        messages.success(request, 'Préférence enregistrée.')
+    return redirect('compte')
 
 
 @login_required(login_url=reverse_lazy('compte_connexion'))
@@ -183,13 +198,25 @@ def _nom_court(visitor):
     return f'{visitor.prenom} {nom[:1].upper()}.' if nom else visitor.prenom
 
 
+def _contactable(visitor):
+    """Personne croisée à qui l'on peut écrire : elle l'accepte, est joignable par email et majeure.
+
+    Sans date de naissance, elle peut être mineure : on ne la contacte pas.
+    """
+    naissance = visitor.date_de_naissance
+    if not visitor.accepte_contact or not email_de(visitor) or naissance is None:
+        return False
+    today = date.today()
+    return today.year - naissance.year - ((today.month, today.day) < (naissance.month, naissance.day)) >= 18
+
+
 @login_required(login_url=reverse_lazy('compte_connexion'))
 def sejour_passe(request, pk):
     """Séjour terminé du visiteur connecté, avec les personnes croisées (prénom et initiale du nom).
 
     Au-delà de ``LIMITE_PERSONNES_CROISEES`` personnes, la liste est tronquée et
     ``autres`` le signale. Avec ``VIALE_CONTACT_CROISES``, chaque personne joignable
-    par email peut recevoir un message, une seule fois.
+    par email, majeure et qui l'accepte peut recevoir un message, une seule fois.
     """
     sejour = _sejour_passe(request, pk)
     croisees = list(_personnes_croisees(sejour)[:LIMITE_PERSONNES_CROISEES + 1])
@@ -199,7 +226,7 @@ def sejour_passe(request, pk):
     ) if contact else set()
     personnes = [
         {'id': v.id, 'nom': _nom_court(v),
-         'contactable': contact and bool(email_de(v)), 'contactee': v.id in contactees}
+         'contactable': contact and _contactable(v), 'contactee': v.id in contactees}
         for v in croisees[:LIMITE_PERSONNES_CROISEES]
     ]
     return render(request, 'viale_manager/compte/sejour_passe.html', {
@@ -213,14 +240,14 @@ def sejour_passe(request, pk):
 def contacter(request, pk, visitor_pk):
     """Le visiteur écrit à une personne croisée pendant ``pk`` : l'email part avec lui en reply-to.
 
-    Activé par ``VIALE_CONTACT_CROISES``. Une seule fois par destinataire ; le
+    Activé par ``VIALE_CONTACT_CROISES``. Destinataire majeur qui l'accepte, une seule fois ; le
     contact n'est enregistré que si l'email est parti.
     """
     if not config.VIALE_CONTACT_CROISES:
         raise Http404
     sejour = _sejour_passe(request, pk)
     destinataire = get_object_or_404(_personnes_croisees(sejour), pk=visitor_pk)
-    if not email_de(destinataire):
+    if not _contactable(destinataire):
         raise Http404
     nom = _nom_court(destinataire)
     if ContactsCroises.objects.filter(expediteur=sejour.visitor, destinataire=destinataire).exists():

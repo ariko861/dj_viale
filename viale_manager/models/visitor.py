@@ -31,6 +31,12 @@ class Visitors(models.Model):
         help_text="Depuis son compte, le visiteur peut enregistrer ses propres séjours "
                   "(dans la limite de présents réglée dans Configuration).",
     )
+    accepte_contact = models.BooleanField(
+        "accepte d'être contacté",
+        default=False,
+        help_text="Coché par le visiteur depuis son compte : il accepte d'être contacté par un autre "
+                  "visiteur de la Viale croisé pendant un séjour.",
+    )
 
     def __str__(self):
         return f"{str(self.nom).upper()} {self.prenom}"
@@ -146,6 +152,8 @@ class Visitors(models.Model):
             # OneToOne : le compte est d'abord retiré de la fiche absorbée.
             Visitors.objects.filter(pk=comptes[0].pk).update(user=None)
             self.user_id = comptes[0].user_id
+            # Le consentement est donné depuis le compte : il le suit.
+            self.accepte_contact = comptes[0].accepte_contact
 
         for field in ('email', 'phone', 'date_de_naissance'):
             if not getattr(self, field):

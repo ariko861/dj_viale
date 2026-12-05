@@ -1791,7 +1791,8 @@ class ContactCroiseTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='jean@example.com', email='jean@example.com', password='x')
         self.jean = Visitors.objects.create(nom='Dupont', prenom='Jean', confirmed=True, user=self.user)
-        self.anne = Visitors.objects.create(nom='Martin', prenom='Anne', email='anne@example.com', confirmed=True)
+        self.anne = Visitors.objects.create(nom='Martin', prenom='Anne', email='anne@example.com', confirmed=True,
+                                            date_de_naissance=date(1990, 4, 12), accepte_contact=True)
         debut = date.today() - timedelta(days=30)
         self.sejour = Sejours.objects.create(reservation=_reservation(), visitor=self.jean, confirmed=True,
                                              arrival_date=debut, departure_date=debut + timedelta(days=5))
@@ -1848,6 +1849,54 @@ class ContactCroiseTests(TestCase):
         self.anne.save()
         self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_seulement_si_accepte(self):
+        self.anne.accepte_contact = False
+        self.anne.save()
+        self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_accord_depuis_le_compte(self):
+        url = reverse('compte_accepte_contact')
+        self.assertContains(self.client.get(reverse('compte')), f'action="{url}"')
+        self.assertRedirects(self.client.post(url, {'accepte_contact': 'on'}), reverse('compte'))
+        self.jean.refresh_from_db()
+        self.assertTrue(self.jean.accepte_contact)
+        self.client.post(url, {})
+        self.jean.refresh_from_db()
+        self.assertFalse(self.jean.accepte_contact)
+        with override_config(VIALE_CONTACT_CROISES=False):
+            self.assertNotContains(self.client.get(reverse('compte')), f'action="{url}"')
+            self.assertEqual(self.client.post(url, {'accepte_contact': 'on'}).status_code, 404)
+        self.jean.refresh_from_db()
+        self.assertFalse(self.jean.accepte_contact)
+
+    def test_fusion_garde_l_accord_du_compte(self):
+        self.jean.accepte_contact = True
+        self.jean.save()
+        doublon = Visitors.objects.create(nom='Dupont', prenom='Jean', confirmed=True)
+        doublon.absorb([self.jean])
+        doublon.refresh_from_db()
+        self.assertEqual(doublon.user, self.user)
+        self.assertTrue(doublon.accepte_contact)
+
+    def test_pas_les_mineurs(self):
+        today = date.today()
+        try:
+            dix_huit_ans = today.replace(year=today.year - 18)
+        except ValueError:  # 29 février
+            dix_huit_ans = today.replace(year=today.year - 18, day=28)
+        for naissance, contactable in [(None, False), (dix_huit_ans + timedelta(days=1), False), (dix_huit_ans, True)]:
+            with self.subTest(naissance=naissance):
+                self.anne.date_de_naissance = naissance
+                self.anne.save()
+                if contactable:
+                    self.assertContains(self.client.get(self.page), f'href="{self.url}"')
+                    self.assertEqual(self.client.get(self.url).status_code, 200)
+                else:
+                    self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
+                    self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertFalse(mail.outbox)
 
     @override_config(VIALE_CONTACT_CROISES_CONSERVATION_JOURS=30)
     def test_purge(self):
