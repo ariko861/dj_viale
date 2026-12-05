@@ -66,8 +66,19 @@ UNFOLD = {
         'show_all_applications': True,
         'navigation': [
             {
-                'title': 'Réunions',
                 'separator': False,
+                'items': [
+                    {
+                        'title': 'Nouveautés',
+                        'icon': 'campaign',
+                        'link': reverse_lazy('admin:core_nouveaute_changelist'),
+                        'permission': lambda request: request.user.has_perm('core.view_nouveaute'),
+                    },
+                ],
+            },
+            {
+                'title': 'Réunions',
+                'separator': True,
                 'items': [
                     {
                         'title': 'Réunions',
@@ -177,6 +188,12 @@ UNFOLD_VIALE = {
                         'title': 'Tableau de bord',
                         'icon': 'dashboard',
                         'link': reverse_lazy('viale_manager:index'),
+                    },
+                    {
+                        'title': 'Nouveautés',
+                        'icon': 'campaign',
+                        'link': reverse_lazy('viale_manager:core_nouveaute_changelist'),
+                        'permission': lambda request: request.user.has_perm('core.view_nouveaute'),
                     },
                 ],
             },
@@ -319,6 +336,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.nouveautes',
             ],
         },
     },

@@ -18,6 +18,7 @@ PERMISSIONS_MEDIA = {
     'documents/reunions/': 'core.view_documentreunion',
     'modeles_documents/': 'core.view_modeledocument',
     'procurations/': 'core.view_procuration',
+    'nouveautes/': 'core.view_nouveaute',
 }
 
 

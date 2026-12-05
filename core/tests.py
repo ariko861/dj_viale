@@ -490,3 +490,145 @@ class AdminSmokeTests(TestCase):
             url = reverse(f'viale_manager:viale_manager_{nom}')
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
+
+
+@override_settings(STORAGES=STORAGES_TESTS)
+class NouveautesTests(TestCase):
+
+    def setUp(self):
+        import tempfile
+
+        from django.contrib.auth.models import Permission
+
+        media = tempfile.TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        self.enterContext(override_settings(MEDIA_ROOT=media.name))
+
+        self.redacteur = User.objects.create_superuser(username='admin', password='x')
+        self.lecteur = User.objects.create_user(username='accueil', password='x', is_staff=True)
+        self.lecteur.user_permissions.add(*Permission.objects.filter(
+            codename__in=['view_nouveaute', 'view_sejours']))
+        self.sans_droit = User.objects.create_user(username='autre', password='x', is_staff=True)
+        self.sans_droit.user_permissions.add(Permission.objects.get(codename='view_sejours'))
+
+    def publier(self, titre='Placement en chambre', **kwargs):
+        from core.models import Nouveaute
+
+        return Nouveaute.objects.create(**{'titre': titre, 'contenu': '<p>Nouveau !</p>', 'publiee': True, **kwargs})
+
+    def test_contenu_nettoye(self):
+        n = self.publier(contenu=(
+            '<p onclick="x()">Texte <strong>gras</strong></p><script>alert(1)</script>'
+            '<a href="javascript:alert(1)">piège</a><a href="https://example.com">lien</a>'
+            '<figure data-trix-attachment="{}" class="attachment"><img src="/media/nouveautes/a.png" width="10"></figure>'
+        ))
+        self.assertNotIn('onclick', n.contenu)
+        self.assertNotIn('<script', n.contenu)
+        self.assertNotIn('javascript:', n.contenu)
+        self.assertIn('<strong>gras</strong>', n.contenu)
+        self.assertIn('href="https://example.com"', n.contenu)
+        self.assertIn('<img src="/media/nouveautes/a.png" width="10">', n.contenu)
+        self.assertIn('data-trix-attachment', n.contenu)
+
+    def test_date_de_publication(self):
+        from core.models import Nouveaute
+
+        n = Nouveaute.objects.create(titre='Brouillon')
+        self.assertIsNone(n.publiee_le)
+        n.publiee = True
+        n.save()
+        self.assertIsNotNone(n.publiee_le)
+
+    def test_bandeau_sur_les_deux_sites_jusqu_a_lecture(self):
+        n = self.publier()
+        self.client.force_login(self.lecteur)
+        lien = f'/accueil/core/nouveaute/{n.pk}/lire/'
+        self.assertContains(self.client.get('/accueil/'), lien)
+        self.assertContains(self.client.get('/admin/'), f'/admin/core/nouveaute/{n.pk}/lire/')
+
+        page = self.client.get(lien)
+        self.assertContains(page, '<p>Nouveau !</p>', html=True)
+        self.assertNotContains(page, lien)
+        self.assertNotContains(self.client.get('/accueil/'), 'Marquer comme lu')
+
+    def test_marquer_comme_lu(self):
+        self.publier('Une')
+        self.publier('Deux')
+        self.client.force_login(self.lecteur)
+        self.assertContains(self.client.get('/accueil/'), 'Marquer comme lu')
+        resp = self.client.post('/accueil/core/nouveaute/marquer-lu/', {'next': '/accueil/viale_manager/sejours/'})
+        self.assertRedirects(resp, '/accueil/viale_manager/sejours/', fetch_redirect_response=False)
+        self.assertNotContains(self.client.get('/accueil/'), 'Marquer comme lu')
+
+    def test_pas_de_bandeau(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from core.models import Nouveaute
+
+        Nouveaute.objects.create(titre='Brouillon', publiee=False)
+        self.client.force_login(self.lecteur)
+        self.assertNotContains(self.client.get('/accueil/'), 'Marquer comme lu')
+
+        # Publiée avant la création du compte : pas d'alerte pour l'historique.
+        self.publier('Ancienne')
+        self.lecteur.date_joined = timezone.now() + timedelta(minutes=1)
+        self.lecteur.save()
+        self.assertNotContains(self.client.get('/accueil/'), 'Marquer comme lu')
+
+        self.publier('Récente')
+        self.client.force_login(self.sans_droit)
+        self.assertNotContains(self.client.get('/accueil/'), 'Marquer comme lu')
+
+    def test_droits_de_lecture(self):
+        n = self.publier()
+        brouillon = self.publier('Brouillon')
+        brouillon.publiee = False
+        brouillon.save()
+
+        self.client.force_login(self.sans_droit)
+        self.assertEqual(self.client.get(f'/accueil/core/nouveaute/{n.pk}/lire/').status_code, 403)
+
+        self.client.force_login(self.lecteur)
+        self.assertEqual(self.client.get(f'/accueil/core/nouveaute/{brouillon.pk}/lire/').status_code, 404)
+        liste = self.client.get('/accueil/core/nouveaute/')
+        self.assertContains(liste, 'Placement en chambre')
+        self.assertNotContains(liste, 'Brouillon')
+        self.assertEqual(self.client.get('/accueil/core/nouveaute/add/').status_code, 403)
+        self.assertEqual(self.client.get('/admin/core/nouveaute/add/').status_code, 403)
+        self.assertRedirects(self.client.get(f'/admin/core/nouveaute/{n.pk}/change/'),
+                             f'/admin/core/nouveaute/{n.pk}/lire/', fetch_redirect_response=False)
+
+    def test_redaction(self):
+        self.client.force_login(self.redacteur)
+        resp = self.client.get('/admin/core/nouveaute/add/')
+        self.assertContains(resp, 'data-upload-url="/admin/core/nouveaute/image/"')
+        self.assertContains(resp, 'core/js/nouveautes-editeur.js')
+        resp = self.client.post('/admin/core/nouveaute/add/', {'titre': 'Nouveau', 'contenu': '<p>Texte</p>', 'publiee': 'on'})
+        self.assertEqual(resp.status_code, 302)
+
+        from core.models import Nouveaute
+
+        n = Nouveaute.objects.get(titre='Nouveau')
+        self.assertEqual(n.auteur, self.redacteur)
+        self.assertIsNotNone(n.publiee_le)
+
+    def test_envoi_d_image(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        url = '/admin/core/nouveaute/image/'
+        self.client.force_login(self.redacteur)
+        resp = self.client.post(url, {'image': SimpleUploadedFile('capture.PNG', b'\x89PNG...', content_type='image/png')})
+        self.assertEqual(resp.status_code, 200)
+        chemin = resp.json()['url']
+        self.assertRegex(chemin, r'^/media/nouveautes/[0-9a-f]{32}\.png$')
+
+        resp = self.client.post(url, {'image': SimpleUploadedFile('x.svg', b'<svg/>', content_type='image/svg+xml')})
+        self.assertEqual(resp.status_code, 400)
+
+        self.client.force_login(self.lecteur)
+        self.assertEqual(self.client.get(chemin).status_code, 200)
+        self.assertEqual(self.client.post(url, {'image': SimpleUploadedFile('a.png', b'x')}).status_code, 403)
+        self.client.force_login(self.sans_droit)
+        self.assertEqual(self.client.get(chemin).status_code, 403)

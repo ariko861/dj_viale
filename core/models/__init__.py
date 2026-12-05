@@ -10,3 +10,4 @@ from .tag_document import TagDocument
 from .modele_document import ModeleDocument
 from .document_reunion import DocumentReunion
 from .email_envoye import EmailEnvoye
+from .nouveaute import Nouveaute
