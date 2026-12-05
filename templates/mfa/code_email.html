@@ -1,0 +1,46 @@
+{% extends "mfa/base_manage.html" %}
+{% comment %}Activation du code par email (core.mfa.code_email).{% endcomment %}
+{% load allauth %}
+{% block head_title %}Code par email{% endblock head_title %}
+{% block content %}
+    {% element h1 %}Code par email{% endelement %}
+    {% if user.code_email_actif %}
+        {% element p %}
+            Le code par email est actif : à chaque connexion, un code est envoyé à {{ user.email }}.
+        {% endelement %}
+        {% element form method="post" %}
+            {% slot body %}{% csrf_token %}<input type="hidden" name="action" value="desactiver">{% endslot %}
+            {% slot actions %}{% element button type="submit" tags="danger" %}Désactiver{% endelement %}{% endslot %}
+        {% endelement %}
+    {% elif attente %}
+        {% element p %}
+            Un code vient d'être envoyé à {{ user.email }}. Saisissez-le pour activer cette méthode.
+        {% endelement %}
+        {% if erreur %}{% include "unfold/helpers/messages/error.html" with error=erreur %}{% endif %}
+        {% element form method="post" %}
+            {% slot body %}
+                {% csrf_token %}
+                <input type="hidden" name="action" value="confirmer">
+                {% element field id="code" name="code" type="text" autocomplete="one-time-code" required=True %}
+                    {% slot label %}Code reçu par email{% endslot %}
+                {% endelement %}
+            {% endslot %}
+            {% slot actions %}{% element button type="submit" %}Activer{% endelement %}{% endslot %}
+        {% endelement %}
+        <form method="post" class="flex flex-col mt-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="envoyer">
+            {% element button type="submit" tags="secondary" %}Renvoyer un code{% endelement %}
+        </form>
+    {% else %}
+        {% if erreur %}{% include "unfold/helpers/messages/error.html" with error=erreur %}{% endif %}
+        {% element p %}
+            À chaque connexion, après votre mot de passe, un code sera envoyé à {{ user.email }}.
+            Pour vérifier cette adresse, nous allons d'abord vous envoyer un code.
+        {% endelement %}
+        {% element form method="post" %}
+            {% slot body %}{% csrf_token %}<input type="hidden" name="action" value="envoyer">{% endslot %}
+            {% slot actions %}{% element button type="submit" %}Envoyer un code{% endelement %}{% endslot %}
+        {% endelement %}
+    {% endif %}
+{% endblock content %}

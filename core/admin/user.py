@@ -18,7 +18,10 @@ class UserAdmin(HijackUserAdminMixin, BaseUserAdmin, ModelAdmin):
     form = UserChangeForm
     add_form = UserCreationForm
     change_password_form = AdminPasswordChangeForm
-    fieldsets = BaseUserAdmin.fieldsets + (('ASBL', {'fields': ('membre',)}),)
+    fieldsets = BaseUserAdmin.fieldsets + (
+        ('ASBL', {'fields': ('membre',)}),
+        ('Double authentification', {'fields': ('code_email_actif',)}),
+    )
     autocomplete_fields = ['membre']
 
     def get_hijack_success_url(self, request, obj):
