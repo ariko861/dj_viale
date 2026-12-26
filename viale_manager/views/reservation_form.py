@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import date, datetime
 
 from constance import config
@@ -6,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views import View
@@ -41,14 +42,18 @@ class ReservationFormView(View):
     ensuite un récapitulatif, jusqu'à ce que l'accueil ré-autorise l'édition.
     """
 
+    apercu = False
+
     def get_reservation(self, token):
         return get_object_or_404(Reservations, link_token=token)
+
+    def get_sejours(self, reservation):
+        return Sejours.objects.filter(reservation=reservation)
 
     def get(self, request, token):
         reservation = self.get_reservation(token)
         sejours = list(
-            Sejours.objects
-            .filter(reservation=reservation)
+            self.get_sejours(reservation)
             .select_related('visitor')
             .order_by('arrival_date', 'id')
         )
@@ -90,6 +95,7 @@ class ReservationFormView(View):
 
         context = {
             'reservation': reservation,
+            'apercu': self.apercu,
             'is_groupe': reservation.groupe,
             'messages_link': messages.filter(type=Messages.TypeMessage.LINK),
             'profiles': [
@@ -131,9 +137,7 @@ class ReservationFormView(View):
         except (json.JSONDecodeError, ValueError):
             return JsonResponse({'ok': False, 'errors': {'__all__': "Données invalides."}}, status=400)
 
-        existing = {
-            s.id: s for s in Sejours.objects.filter(reservation=reservation).select_related('visitor')
-        }
+        existing = {s.id: s for s in self.get_sejours(reservation).select_related('visitor')}
         errors = {}
 
         arrival = _parse_date(payload.get('arrival'))
@@ -225,6 +229,8 @@ class ReservationFormView(View):
 
         if errors:
             return JsonResponse({'ok': False, 'errors': errors}, status=400)
+        if self.apercu:
+            return JsonResponse({'ok': True})
 
         # Seule la première personne (le contact) donne son accord ; les autres ne sont pas modifiées.
         accepte_contact = None
@@ -307,6 +313,30 @@ class ReservationFormView(View):
             visitor.date_de_naissance = c['dob']
         visitor.save(update_fields=['email', 'phone', 'remarques', 'date_de_naissance', 'updated_at'])
         return visitor
+
+
+class ApercuFormView(ReservationFormView):
+    """Le formulaire tel que les visiteurs le voient, pour un superuser : rien n'est enregistré ni envoyé.
+
+    Réservation fictive non enregistrée ; ``?groupe`` montre le formulaire de groupe. L'envoi
+    vérifie les champs comme le vrai formulaire, puis s'arrête.
+    """
+    apercu = True
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise Http404
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_reservation(self, token):
+        groupe = 'groupe' in self.request.GET
+        return Reservations(
+            link_token=uuid.uuid4(), authorize_edition=True, link_sent=False, max_days_change=2,
+            max_visitors=10, all_mails_required=False, groupe=groupe, nom_groupe='Groupe test' if groupe else None,
+        )
+
+    def get_sejours(self, reservation):
+        return Sejours.objects.none()
 
 
 def visitor_search(request, token):

@@ -2,9 +2,10 @@ from django.contrib.auth.views import LogoutView
 from django.urls import path, reverse_lazy
 
 from viale_manager.views import compte
-from viale_manager.views.reservation_form import ReservationFormView, visitor_search
+from viale_manager.views.reservation_form import ApercuFormView, ReservationFormView, visitor_search
 
 urlpatterns = [
+    path('reservation/apercu/', ApercuFormView.as_view(), {'token': None}, name='reservation_apercu'),
     path(
         'reservation/<uuid:token>/',
         ReservationFormView.as_view(),
