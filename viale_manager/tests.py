@@ -825,6 +825,24 @@ class PagesAdminPermissionsTests(TestCase):
         ))
         self.assertEqual(boutons(), {'liste', 'creer', 'basculer', 'supprimer'})
 
+    def test_widget_reservation_confirmee_par_la_premiere_personne(self):
+        from django.contrib.auth.models import Permission
+        from django.utils import timezone
+
+        self.staff.user_permissions.add(Permission.objects.get(codename='view_reservations'))
+        jour = date.today()
+        self.r.confirmed_at = timezone.now()
+        self.r.save()
+        for prenom in ('Jean', 'Anne'):
+            Sejours.objects.create(
+                reservation=self.r, visitor=Visitors.objects.create(nom='Dupont', prenom=prenom, confirmed=False),
+                arrival_date=jour, departure_date=jour + timedelta(days=1), price=20,
+                confirmed=True, remove_from_stats=False,
+            )
+        html = self.client.get(reverse('viale_manager:index')).content.decode()
+        self.assertIn('Confirmée par Jean Dupont', html)
+        self.assertNotIn('Anne Dupont', html)
+
     def test_menu_masque_sans_permission(self):
         resp = self.client.get(reverse('viale_manager:index'))
         for name in ('calendrier', 'presences', 'maisonnees_index', 'statistiques'):

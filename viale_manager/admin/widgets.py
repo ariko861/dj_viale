@@ -1,3 +1,4 @@
+from django.db.models import Prefetch
 from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -6,7 +7,7 @@ from django.utils.safestring import mark_safe
 from unfold.widgets import UnfoldBooleanSwitchWidget
 
 from viale_manager.forms import ReservationLinkForm
-from viale_manager.models import Reservations
+from viale_manager.models import Reservations, Sejours
 
 
 def _label(text, variant, icon=None, title=None):
@@ -40,6 +41,11 @@ def _toggle_cell(url, csrf, sent):
 
 def _statut_label(r):
     if r.confirmed_at:
+        # Hors groupe, la première personne du formulaire est celle qui a confirmé.
+        premier = r.sejours_set.all()[:1] if not r.groupe else []
+        if premier:
+            v = premier[0].visitor
+            return _label(f'Confirmée par {v.prenom} {v.nom}', 'success', icon='check')
         return _label('Confirmée', 'success', icon='check')
     if r.lien_expire:
         return _label('Lien expiré', 'warning', icon='schedule', title="Renvoyer le lien pour le réactiver.")
@@ -108,7 +114,8 @@ def reservations_widget_context(request, limit=8):
         return {}
     csrf = get_token(request)
     rows = []
-    for r in Reservations.objects.order_by('-id')[:limit]:
+    sejours = Prefetch('sejours_set', queryset=Sejours.objects.select_related('visitor').order_by('id'))
+    for r in Reservations.objects.prefetch_related(sejours).order_by('-id')[:limit]:
         public_url = request.build_absolute_uri(reverse('reservation_form', args=[r.link_token]))
         toggle_url = reverse('viale_manager:viale_manager_reservation_toggle_link_sent', args=[r.id])
         rows.append([
