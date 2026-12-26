@@ -65,6 +65,10 @@ def enregistrer(visitor, arrivee, depart, profile, remarques):
             remarques_accueil=f'Auto-enregistrement de {visitor.prenom} {visitor.nom}',
             confirmed_at=timezone.now(),
         )
+        # Seule personne de la réservation, donc son contact : la fiche est confirmée.
+        if not visitor.confirmed:
+            visitor.confirmed = True
+            visitor.save(update_fields=['confirmed', 'updated_at'])
         return Sejours.objects.create(
             reservation=reservation, visitor=visitor, arrival_date=arrivee, departure_date=depart,
             price=profile.price, confirmed=not config.VIALE_AUTO_ENREGISTREMENT_VALIDATION,

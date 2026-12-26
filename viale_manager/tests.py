@@ -84,6 +84,11 @@ class ReservationFormTests(TestCase):
         self.assertTrue(Visitors.objects.get(prenom='Jean').accepte_contact)
         self.assertFalse(Visitors.objects.get(prenom='Anne').accepte_contact)
 
+    def test_premiere_personne_confirmee(self):
+        self.post(_reservation(), self._deux_personnes())
+        self.assertTrue(Visitors.objects.get(prenom='Jean').confirmed)
+        self.assertFalse(Visitors.objects.get(prenom='Anne').confirmed)
+
     @override_config(VIALE_CONTACT_CROISES=True)
     def test_accepte_contact_decoche(self):
         jean = Visitors.objects.create(nom='Dupont', prenom='Jean', date_de_naissance=date(1990, 1, 1),
@@ -167,6 +172,7 @@ class ReservationFormTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         visitors = Visitors.objects.filter(sejours__reservation=r).order_by('prenom')
         self.assertEqual([(v.nom, v.prenom) for v in visitors], [('Scouts', 'Léa'), ('Scouts', 'Paul')])
+        self.assertFalse(any(v.confirmed for v in visitors))
 
 
     def test_homonyme_repris_sans_ecraser_ses_coordonnees(self):
@@ -199,6 +205,47 @@ class ReservationFormTests(TestCase):
         v.refresh_from_db()
         self.assertEqual(v.phone, '0499')
         self.assertEqual(list(v.contacts.values_list('type', 'value')), [('phone', '0470')])
+
+class MigrationContactsConfirmesTests(TestCase):
+    """Fonctions de données de la migration ``0018_contacts_confirmes``."""
+
+    def test_confirmer_puis_accepte_contact(self):
+        from importlib import import_module
+
+        from django.apps import apps
+        migration = import_module('viale_manager.migrations.0018_contacts_confirmes')
+        debut = migration.DEBUT_ACCEPTE_CONTACT
+
+        def visiteur(prenom, **kwargs):
+            return Visitors.objects.create(nom='Test', prenom=prenom, confirmed=False, **kwargs)
+
+        def sejour(reservation, visitor, arrivee):
+            return Sejours.objects.create(reservation=reservation, visitor=visitor, arrival_date=arrivee,
+                                          departure_date=arrivee + timedelta(days=2), price=20,
+                                          confirmed=True, remove_from_stats=False)
+
+        premier, second, ancien = visiteur('Premier'), visiteur('Second'), visiteur('Ancien')
+        avec_compte = visiteur('Compte', user=User.objects.create_user(username='compte@example.com'))
+        chef = visiteur('Chef')
+        r = _reservation()
+        sejour(r, premier, debut)
+        sejour(r, second, debut)
+        sejour(_reservation(), ancien, debut - timedelta(days=30))
+        sejour(_reservation(), avec_compte, debut)
+        sejour(_reservation(groupe=True, nom_groupe='Scouts'), chef, debut)
+
+        migration.confirmer_premieres_personnes(apps, None)
+        migration.activer_accepte_contact(apps, None)
+
+        etats = {v.prenom: (v.confirmed, v.accepte_contact) for v in Visitors.objects.all()}
+        self.assertEqual(etats, {
+            'Premier': (True, True),
+            'Second': (False, False),
+            'Ancien': (True, False),      # séjour avant le début de la période
+            'Compte': (True, False),      # garde le choix fait dans son compte
+            'Chef': (False, False),       # groupes exclus
+        })
+
 
 class ReservationLinkFormTests(TestCase):
 
@@ -1328,6 +1375,8 @@ class AutoEnregistrementTests(TestCase):
         sejour = Sejours.objects.get()
         self.assertEqual(sejour.visitor, self.jean)
         self.assertTrue(sejour.confirmed)
+        self.jean.refresh_from_db()
+        self.assertTrue(self.jean.confirmed)
         self.assertEqual((sejour.arrival_date, sejour.departure_date, sejour.price),
                          (self.d, self.d + timedelta(days=7), 20))
         r = sejour.reservation

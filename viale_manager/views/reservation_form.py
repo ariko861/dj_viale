@@ -238,9 +238,12 @@ class ReservationFormView(View):
             for i, c in enumerate(cleaned):
                 sejour = existing.get(c['sejour_id'])
                 visitor = self._get_visitor(c, sejour, is_groupe)
-                if i == 0 and accepte_contact is not None and visitor.accepte_contact != accepte_contact:
-                    visitor.accepte_contact = accepte_contact
-                    visitor.save(update_fields=['accepte_contact', 'updated_at'])
+                if i == 0 and not is_groupe:
+                    # La première personne est le contact de la réservation : elle est confirmée.
+                    visitor.confirmed = True
+                    if accepte_contact is not None:
+                        visitor.accepte_contact = accepte_contact
+                    visitor.save(update_fields=['confirmed', 'accepte_contact', 'updated_at'])
 
                 if sejour is None:
                     sejour = Sejours(reservation=reservation, remove_from_stats=False)
