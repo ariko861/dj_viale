@@ -22,3 +22,4 @@ class Rooms(models.Model):
 
     class Meta:
         db_table = '"viale_manager"."rooms"'
+        verbose_name = "Chambre"

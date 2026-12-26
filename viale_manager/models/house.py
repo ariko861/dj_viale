@@ -14,3 +14,4 @@ class Houses(models.Model):
 
     class Meta:
         db_table = '"viale_manager"."houses"'
+        verbose_name = "Maison"
