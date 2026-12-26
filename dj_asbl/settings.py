@@ -353,6 +353,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'core.context_processors.nouveautes',
                 'core.context_processors.unfold_allauth',
+                'constance.context_processors.config',
             ],
         },
     },
@@ -455,6 +456,7 @@ CONSTANCE_CONFIG = {
     'REPLY_TO_EMAIL': ('', "Adresse email de réponse par défaut (reply-to) pour les envois depuis l'admin."),
     'SECRETAIRE_ID': (0, "Membre secrétaire de l'ASBL (disponible dans les modèles de documents)", 'membre_select'),
     'PRESIDENT_ID': (0, "Membre président de l'ASBL (disponible dans les modèles de documents)", 'membre_select'),
+    'VIALE_NOM_AFFICHE_VISITEURS': ('La Viale — Lozère', "Nom du lieu affiché aux visiteurs sur les pages publiques (accueil, formulaire de réservation, pied de page)."),
     'VIALE_EMAIL': ('', "Adresse de la Viale : reçoit les réservations confirmées, sert de reply-to pour les mails aux visiteurs."),
     'VIALE_TELEPHONE': ('', "Téléphone de la Viale, affiché sur la page d'accueil."),
     'VIALE_ADRESSE': ('', "Adresse de la Viale, affichée sur la page d'accueil.", 'texte_long'),
@@ -468,7 +470,7 @@ CONSTANCE_CONFIG = {
 # Sections de la page de configuration : ASBL (core) et Viale (viale_manager).
 CONSTANCE_CONFIG_FIELDSETS = {
     'Gestion ASBL': ('REPLY_TO_EMAIL', 'SECRETAIRE_ID', 'PRESIDENT_ID'),
-    'Viale — coordonnées': ('VIALE_EMAIL', 'VIALE_TELEPHONE', 'VIALE_ADRESSE'),
+    'Viale — coordonnées': ('VIALE_NOM_AFFICHE_VISITEURS', 'VIALE_EMAIL', 'VIALE_TELEPHONE', 'VIALE_ADRESSE'),
     'Viale — réservations': ('VIALE_LIEN_VALIDITE_JOURS',),
     'Viale — auto-enregistrement': ('VIALE_AUTO_ENREGISTREMENT_MAX_PRESENTS', 'VIALE_AUTO_ENREGISTREMENT_VALIDATION'),
     'Viale — comptes visiteurs': ('VIALE_CONTACT_CROISES', 'VIALE_CONTACT_CROISES_CONSERVATION_JOURS'),

@@ -930,6 +930,12 @@ class AccueilTests(TestCase):
         self.assertNotContains(resp, 'Téléphone')
         self.assertContains(resp, reverse('compte_inscription'))
 
+    @override_config(VIALE_NOM_AFFICHE_VISITEURS='Nom de test du lieu')
+    def test_nom_affiche_aux_visiteurs(self):
+        resp = self.client.get('/')
+        self.assertContains(resp, 'Nom de test du lieu', count=2)  # titre et pied de page
+        self.assertNotContains(resp, 'Gallet')
+
     def test_visiteur_connecte_voit_mon_compte(self):
         from core.models import User
 
