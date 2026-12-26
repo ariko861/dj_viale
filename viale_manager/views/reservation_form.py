@@ -1,6 +1,7 @@
 import json
 from datetime import date, datetime
 
+from constance import config
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -106,6 +107,9 @@ class ReservationFormView(View):
             'contact_email_initial': reservation.contact_email or '',
             'contact_phone_initial': reservation.contact_phone or '',
             'remarques_initial': reservation.remarques_visiteur or '',
+            'contact_croises': config.VIALE_CONTACT_CROISES,
+            # Accord de la première personne : coché par défaut, sa valeur actuelle en ré-édition.
+            'accepte_contact_initial': sejours[0].visitor.accepte_contact if sejours else True,
         }
         return render(request, 'viale_manager/reservation_form.html', context)
 
@@ -222,13 +226,21 @@ class ReservationFormView(View):
         if errors:
             return JsonResponse({'ok': False, 'errors': errors}, status=400)
 
+        # Seule la première personne (le contact) donne son accord ; les autres ne sont pas modifiées.
+        accepte_contact = None
+        if config.VIALE_CONTACT_CROISES and not is_groupe:
+            accepte_contact = bool(payload.get('accepteContact'))
+
         was_confirmed = bool(reservation.confirmed_at)
         now = timezone.now()
         with transaction.atomic():
             kept_ids = set()
-            for c in cleaned:
+            for i, c in enumerate(cleaned):
                 sejour = existing.get(c['sejour_id'])
                 visitor = self._get_visitor(c, sejour, is_groupe)
+                if i == 0 and accepte_contact is not None and visitor.accepte_contact != accepte_contact:
+                    visitor.accepte_contact = accepte_contact
+                    visitor.save(update_fields=['accepte_contact', 'updated_at'])
 
                 if sejour is None:
                     sejour = Sejours(reservation=reservation, remove_from_stats=False)

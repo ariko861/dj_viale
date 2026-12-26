@@ -68,6 +68,44 @@ class ReservationFormTests(TestCase):
             ['accueil@viale.test', 'contact@example.com'],
         )
 
+    def _deux_personnes(self, **kwargs):
+        data = self.payload(**kwargs)
+        data['sejours'].append({
+            'nom': 'Dupont', 'prenom': 'Anne', 'email': 'anne@example.com',
+            'phone': '', 'dob': '1992-01-01', 'profileId': self.profile.id,
+            'arrival': '', 'departure': '',
+        })
+        return data
+
+    @override_config(VIALE_CONTACT_CROISES=True)
+    def test_accepte_contact_seulement_pour_la_premiere_personne(self):
+        resp = self.post(_reservation(), self._deux_personnes(accepteContact=True))
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(Visitors.objects.get(prenom='Jean').accepte_contact)
+        self.assertFalse(Visitors.objects.get(prenom='Anne').accepte_contact)
+
+    @override_config(VIALE_CONTACT_CROISES=True)
+    def test_accepte_contact_decoche(self):
+        jean = Visitors.objects.create(nom='Dupont', prenom='Jean', date_de_naissance=date(1990, 1, 1),
+                                       confirmed=False, accepte_contact=True)
+        self.post(_reservation(), self.payload(accepteContact=False))
+        jean.refresh_from_db()
+        self.assertFalse(jean.accepte_contact)
+
+    @override_config(VIALE_CONTACT_CROISES=False)
+    def test_accepte_contact_ignore_si_fonction_desactivee(self):
+        self.post(_reservation(), self.payload(accepteContact=True))
+        self.assertFalse(Visitors.objects.get(prenom='Jean').accepte_contact)
+
+    def test_case_accepte_contact_affichee_cochee_par_defaut(self):
+        r = _reservation()
+        with override_config(VIALE_CONTACT_CROISES=True):
+            resp = self.client.get(self.url(r))
+            self.assertContains(resp, 'accepteContact: true')
+            self.assertContains(resp, 'contactCroises: true')
+        with override_config(VIALE_CONTACT_CROISES=False):
+            self.assertContains(self.client.get(self.url(r)), 'contactCroises: false')
+
     def test_lien_verrouille_affiche_recap_et_refuse_post(self):
         r = _reservation()
         self.post(r, self.payload())

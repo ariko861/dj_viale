@@ -165,6 +165,17 @@
             </label>
           </div>
 
+          <div x-show="idx === 0 && contactCroises && !isGroupe" class="text-sm bg-gray-50 border border-gray-200 rounded-lg p-3">
+            <label class="flex items-start gap-2">
+              <input type="checkbox" x-model="accepteContact" class="mt-0.5 rounded border-gray-300">
+              <span>J'accepte d'être contacté par un autre visiteur de la Viale que j'aurais croisé pendant mon séjour.</span>
+            </label>
+            <p class="text-gray-500 pl-6 mt-1">
+              Votre adresse email ne lui est pas communiquée : son message vous parvient via la Viale.
+              Chaque personne ne peut vous écrire qu'une seule fois.
+            </p>
+          </div>
+
           <p x-show="errors['sejour_' + idx]" class="text-red-600 text-sm" x-text="formatLigne(errors['sejour_' + idx])"></p>
         </div>
       </template>
@@ -250,6 +261,8 @@ function reservationWizard() {
     contactEmail: '{{ contact_email_initial|escapejs }}',
     contactPhone: '{{ contact_phone_initial|escapejs }}',
     remarques: `{{ remarques_initial|escapejs }}`,
+    contactCroises: {{ contact_croises|yesno:"true,false" }},
+    accepteContact: {{ accepte_contact_initial|yesno:"true,false" }},
     errors: {},
     globalError: '',
     submitting: false,
@@ -318,6 +331,7 @@ function reservationWizard() {
         contactEmail: this.contactEmail,
         contactPhone: this.contactPhone,
         remarques: this.remarques,
+        accepteContact: this.accepteContact,
         sejours: this.sejours.map(s => ({
           sejourId: s.sejourId, visitorId: s.visitorId, nom: s.nom, prenom: s.prenom,
           email: s.email, phone: s.phone, dob: s.dob, profileId: s.profileId,
