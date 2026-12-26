@@ -17,10 +17,7 @@
       J'accepte d'être contacté par un autre visiteur de la Viale que j'aurais croisé pendant mon séjour.
     </label>
     <button type="submit" class="lien">Enregistrer</button>
-    <p class="basis-full text-gray-500 pl-6">
-      Votre adresse email ne lui est pas communiquée : son message vous parvient via la Viale.
-      Chaque personne ne peut vous écrire qu'une seule fois.
-    </p>
+    <p class="basis-full text-gray-500 pl-6">{{ config.VIALE_CONTACT_CROISES_EXPLICATION|linebreaksbr }}</p>
   </form>
   {% endif %}
 

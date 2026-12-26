@@ -99,8 +99,9 @@ class ReservationFormTests(TestCase):
 
     def test_case_accepte_contact_affichee_cochee_par_defaut(self):
         r = _reservation()
-        with override_config(VIALE_CONTACT_CROISES=True):
+        with override_config(VIALE_CONTACT_CROISES=True, VIALE_CONTACT_CROISES_EXPLICATION='Explication de test'):
             resp = self.client.get(self.url(r))
+            self.assertContains(resp, 'Explication de test')
             self.assertContains(resp, 'accepteContact: true')
             self.assertContains(resp, 'contactCroises: true')
         with override_config(VIALE_CONTACT_CROISES=False):
@@ -1904,7 +1905,7 @@ class ContactCroiseTests(TestCase):
         url = reverse('compte_accepte_contact')
         compte = self.client.get(reverse('compte'))
         self.assertContains(compte, f'action="{url}"')
-        self.assertContains(compte, "ne peut vous écrire qu'une seule fois")
+        self.assertContains(compte, 'Chaque personne ne peut vous écrire')
         self.assertRedirects(self.client.post(url, {'accepte_contact': 'on'}), reverse('compte'))
         self.jean.refresh_from_db()
         self.assertTrue(self.jean.accepte_contact)
