@@ -1,6 +1,106 @@
 {% extends "admin/base_site.html" %}
+{% load unfold %}
 
 {% block content %}
-  {% include "viale_manager/admin/_periode_form.html" %}
-  {% include "viale_manager/admin/widgets/presences_chart.html" %}
+  {# Choix de la période : raccourcis, période précédente / suivante, dates libres. #}
+  <div class="flex flex-wrap items-end gap-3 mb-6">
+    <nav class="flex flex-wrap items-center gap-2" aria-label="Période">
+      <a href="{{ precedente }}" title="Période précédente"
+         class="material-symbols-outlined border border-base-200 rounded-default px-2 py-2 hover:text-primary-600 dark:border-base-700">chevron_left</a>
+      {% for label, query, actif in raccourcis %}
+        <a href="{{ query }}"{% if actif %} aria-current="page"{% endif %}
+           class="border rounded-default px-3 py-2 font-medium {% if actif %}bg-primary-600 border-primary-600 text-white{% else %}border-base-200 hover:text-primary-600 dark:border-base-700{% endif %}">{{ label }}</a>
+      {% endfor %}
+      <a href="{{ suivante }}" title="Période suivante"
+         class="material-symbols-outlined border border-base-200 rounded-default px-2 py-2 hover:text-primary-600 dark:border-base-700">chevron_right</a>
+    </nav>
+    <div class="ml-auto">{% include "viale_manager/admin/_periode_form.html" %}</div>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <h2 class="text-lg font-semibold text-important">
+      {% if debut == fin %}{{ debut|date:"l j F Y"|capfirst }}{% else %}Du {{ debut|date:"l j F"|lower }} au {{ fin|date:"l j F Y"|lower }}{% endif %}
+    </h2>
+    <a href="{{ url_sejours }}" class="flex items-center gap-2 border border-base-200 rounded-default px-3 py-2 font-medium hover:text-primary-600 dark:border-base-700">
+      <span class="material-symbols-outlined">list</span>Consulter les séjours concernés
+    </a>
+  </div>
+
+  <h3 class="font-semibold text-important mb-2">Personnes</h3>
+  <div class="grid md:grid-cols-3 gap-4 mb-2">
+    {% include "viale_manager/admin/_compteur.html" with icone="login" label="Arrivent" valeur=totaux.arrivent %}
+    {% include "viale_manager/admin/_compteur.html" with icone="hotel" label="Restent" valeur=totaux.restent %}
+    {% include "viale_manager/admin/_compteur.html" with icone="logout" label="Partent" valeur=totaux.partent %}
+  </div>
+  <p class="text-sm text-base-500 mb-6">
+    Séjours confirmés.{% if debut != fin %} « Restent » : présents sur toute la période, sans y arriver ni en partir.{% endif %}
+  </p>
+
+  <h3 class="font-semibold text-important mb-2">Repas à servir</h3>
+  <div class="grid md:grid-cols-3 gap-4 mb-2">
+    {% include "viale_manager/admin/_compteur.html" with icone="coffee" label="Petits-déjeuners" valeur=totaux.petit_dejeuner %}
+    {% include "viale_manager/admin/_compteur.html" with icone="lunch_dining" label="Repas de midi" valeur=totaux.midi %}
+    {% include "viale_manager/admin/_compteur.html" with icone="dinner_dining" label="Repas du soir" valeur=totaux.soir %}
+  </div>
+  <p class="text-sm text-base-500 mb-6">
+    3 repas par jour et par personne ; le jour d'arrivée, midi et soir ; le jour du départ, petit-déjeuner et midi.
+  </p>
+
+  {% for j in jours %}
+    {% component "unfold/components/card.html" %}
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h3 class="font-semibold text-important">{{ j.jour|date:"l j F"|capfirst }}</h3>
+        <p class="flex items-center gap-4 text-sm text-base-500">
+          <span class="flex items-center gap-1" title="Petits-déjeuners"><span class="material-symbols-outlined">coffee</span><strong class="text-important">{{ j.repas.petit_dejeuner }}</strong></span>
+          <span class="flex items-center gap-1" title="Repas de midi"><span class="material-symbols-outlined">lunch_dining</span><strong class="text-important">{{ j.repas.midi }}</strong></span>
+          <span class="flex items-center gap-1" title="Repas du soir"><span class="material-symbols-outlined">dinner_dining</span><strong class="text-important">{{ j.repas.soir }}</strong></span>
+        </p>
+      </div>
+      <div class="grid md:grid-cols-3 gap-6 text-sm">
+        <div>
+          <p class="font-medium mb-2 flex items-center gap-1"><span class="material-symbols-outlined text-base">login</span>Arrivent ({{ j.arrivent|length }})</p>
+          <ul class="space-y-2">
+            {% for s in j.arrivent %}{% include "viale_manager/admin/_presence.html" with autre_date=s.departure_date autre_label="jusqu'au" %}{% empty %}<li class="text-base-400">Personne</li>{% endfor %}
+          </ul>
+        </div>
+        <div>
+          <p class="font-medium mb-2 flex items-center gap-1"><span class="material-symbols-outlined text-base">logout</span>Partent ({{ j.partent|length }})</p>
+          <ul class="space-y-2">
+            {% for s in j.partent %}{% include "viale_manager/admin/_presence.html" with autre_date=s.arrival_date autre_label="depuis le" %}{% empty %}<li class="text-base-400">Personne</li>{% endfor %}
+          </ul>
+        </div>
+        <div>
+          {% if j.restent %}
+          <details>
+            <summary class="font-medium mb-2 cursor-pointer"><span class="material-symbols-outlined text-base align-middle">hotel</span> Restent ({{ j.restent|length }})</summary>
+            <ul class="space-y-2">
+              {% for s in j.restent %}{% include "viale_manager/admin/_presence.html" with autre_date=s.departure_date autre_label="jusqu'au" %}{% endfor %}
+            </ul>
+          </details>
+          {% else %}
+          <p class="font-medium mb-2 flex items-center gap-1"><span class="material-symbols-outlined text-base">hotel</span>Restent (0)</p>
+          {% endif %}
+        </div>
+      </div>
+    {% endcomponent %}
+    <div class="mb-4"></div>
+  {% endfor %}
+
+  {% if demandes %}
+    {% component "unfold/components/card.html" with title="Séjours non confirmés (non comptés)" %}
+      <ul class="space-y-2 text-sm">
+        {% for s in demandes %}
+        <li>
+          <a href="{% url 'viale_manager:viale_manager_sejours_change' s.pk %}" class="font-medium text-primary-600">{{ s.visitor.prenom }} {{ s.visitor.nom|upper }}</a>
+          <span class="text-base-500">du {{ s.arrival_date|date:"d/m" }} au {{ s.departure_date|date:"d/m"|default:"—" }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    {% endcomponent %}
+    <div class="mb-4"></div>
+  {% endif %}
+
+  {% if chart_data %}
+    {% include "viale_manager/admin/widgets/presences_chart.html" with jours=chiffres %}
+  {% endif %}
 {% endblock %}

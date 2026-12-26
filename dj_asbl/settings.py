@@ -217,18 +217,18 @@ UNFOLD_VIALE = {
                         'link': reverse_lazy('viale_manager:viale_manager_calendrier'),
                         'permission': lambda request: request.user.has_perm('viale_manager.view_sejours'),
                     },
+                    {
+                        'title': 'Présences et repas',
+                        'icon': 'restaurant',
+                        'link': reverse_lazy('viale_manager:viale_manager_presences'),
+                        'permission': lambda request: request.user.has_perm('viale_manager.view_sejours'),
+                    },
                 ],
             },
             {
                 'title': 'Statistiques',
                 'separator': True,
                 'items': [
-                    {
-                        'title': 'Présences',
-                        'icon': 'bar_chart',
-                        'link': reverse_lazy('viale_manager:viale_manager_presences'),
-                        'permission': lambda request: request.user.has_perm('viale_manager.view_sejours'),
-                    },
                     {
                         'title': 'Statistiques',
                         'icon': 'query_stats',

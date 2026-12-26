@@ -709,6 +709,66 @@ class StatistiquesTests(TestCase):
         jours = presences(d, d + timedelta(days=2))
         self.assertEqual([j[1:] for j in jours], [(2, 1, 0), (2, 0, 1), (1, 0, 1)])
 
+    def test_repas_du_jour(self):
+        from viale_manager.stats import repas_du_jour
+
+        d = date(2026, 5, 10)
+        self.assertEqual(repas_du_jour(d, d + timedelta(days=2), d), (0, 1, 1))                      # arrivée
+        self.assertEqual(repas_du_jour(d, d + timedelta(days=2), d + timedelta(days=1)), (1, 1, 1))  # reste
+        self.assertEqual(repas_du_jour(d, d + timedelta(days=2), d + timedelta(days=2)), (1, 1, 0))  # départ
+        self.assertEqual(repas_du_jour(d, d, d), (0, 1, 0))                                          # même jour
+        self.assertEqual(repas_du_jour(d, None, d + timedelta(days=5)), (1, 1, 1))                   # sans départ
+
+    def test_tableau_de_bord(self):
+        from viale_manager.stats import tableau_de_bord
+
+        d = date(2026, 5, 10)
+        arrive = self.sejour(d, d + timedelta(days=2))
+        reste = self.sejour(d - timedelta(days=3), None)
+        part = self.sejour(d - timedelta(days=1), d)
+        passe = self.sejour(d, d)
+        demande = self.sejour(d, d + timedelta(days=1), confirmed=False)
+        self.sejour(d + timedelta(days=5), d + timedelta(days=6))   # hors période
+
+        jours, totaux, demandes = tableau_de_bord(d, d + timedelta(days=1))
+        j1, j2 = jours
+        self.assertEqual((j1['arrivent'], j1['restent'], j1['partent']), ([arrive, passe], [reste], [part, passe]))
+        self.assertEqual(j1['repas'], {'petit_dejeuner': 2, 'midi': 4, 'soir': 2})
+        self.assertEqual((j2['arrivent'], j2['restent'], j2['partent']), ([], [arrive, reste], []))
+        self.assertEqual(j2['repas'], {'petit_dejeuner': 2, 'midi': 2, 'soir': 2})
+        self.assertEqual(totaux, {'arrivent': 2, 'restent': 1, 'partent': 2,
+                                  'petit_dejeuner': 4, 'midi': 6, 'soir': 4})
+        self.assertEqual(demandes, [demande])
+
+    def test_page_presences_et_repas(self):
+        self.client.force_login(User.objects.create_superuser(username='admin', email='a@example.com', password='x'))
+        self.v.prenom, self.v.nom = 'Lucie', 'Martin'
+        self.v.save()
+        self.sejour(date.today(), date.today() + timedelta(days=2))
+        url = reverse('viale_manager:viale_manager_presences')
+        resp = self.client.get(url)
+        self.assertContains(resp, 'Lucie MARTIN')
+        self.assertContains(resp, 'Petits-déjeuners')
+        self.assertNotContains(resp, 'data-type="bar"')   # un seul jour : pas de graphique
+        demain = (date.today() + timedelta(days=1)).isoformat()
+        self.assertContains(resp, f'debut={demain}&amp;fin={demain}')   # jour suivant
+        resp = self.client.get(url, {'debut': date.today().isoformat(), 'fin': demain})
+        self.assertContains(resp, 'data-type="bar"')
+
+    def test_liste_des_sejours_presents_entre_deux_dates(self):
+        self.client.force_login(User.objects.create_superuser(username='admin', email='a@example.com', password='x'))
+        d = date(2025, 6, 10)   # dans le passé : la liste montre aussi les séjours terminés
+        dedans = self.sejour(d - timedelta(days=2), d)
+        self.sejour(d + timedelta(days=1), d + timedelta(days=3))
+        self.sejour(d - timedelta(days=9), d - timedelta(days=5))
+        presences = self.client.get(reverse('viale_manager:viale_manager_presences'), {'debut': d.isoformat()})
+        url = reverse('viale_manager:viale_manager_sejours_changelist') + f'?present_du={d}&present_au={d}'
+        self.assertContains(presences, url.replace('&', '&amp;'))
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(list(resp.context['cl'].queryset), [dedans])
+        self.assertContains(resp, 'Le 10/06/2025')
+
     def test_pages(self):
         self.client.force_login(User.objects.create_superuser(username='admin', email='a@example.com', password='x'))
         self.sejour(date.today(), date.today() + timedelta(days=2))

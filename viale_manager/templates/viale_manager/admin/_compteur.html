@@ -1,0 +1,11 @@
+{% load unfold %}
+{# Compteur du tableau des présences : icône, libellé, valeur. #}
+{% component "unfold/components/card.html" %}
+  <div class="flex items-center gap-4">
+    <span class="material-symbols-outlined text-3xl text-primary-600">{{ icone }}</span>
+    <div>
+      <p class="text-sm text-base-500">{{ label }}</p>
+      <p class="text-2xl font-semibold text-important">{{ valeur }}</p>
+    </div>
+  </div>
+{% endcomponent %}

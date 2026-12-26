@@ -1,0 +1,8 @@
+{# Une personne dans le tableau des présences : nom, chambre, autre date du séjour. #}
+<li>
+  <a href="{% url 'viale_manager:viale_manager_sejours_change' s.pk %}" class="font-medium text-primary-600">{{ s.visitor.prenom }} {{ s.visitor.nom|upper }}</a>
+  <span class="text-base-500">
+    {% if s.room %}· {% if s.room.house %}{{ s.room.house }} · {% endif %}{{ s.room }}{% endif %}
+    {% if autre_date and s.arrival_date != s.departure_date %}· {{ autre_label }} {{ autre_date|date:"d/m" }}{% endif %}
+  </span>
+</li>

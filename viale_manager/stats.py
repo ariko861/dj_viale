@@ -72,6 +72,67 @@ def presences(debut, fin):
     return jours
 
 
+def repas_du_jour(arrivee, depart, jour):
+    """Repas d'une personne présente le ``jour`` : ``(petit_dejeuner, midi, soir)``.
+
+    Trois par jour ; le jour d'arrivée, midi et soir ; le jour du départ, petit-déjeuner et midi ;
+    arrivée et départ le même jour, le midi seulement.
+    """
+    if jour == arrivee and jour == depart:
+        return 0, 1, 0
+    if jour == arrivee:
+        return 0, 1, 1
+    if jour == depart:
+        return 1, 1, 0
+    return 1, 1, 1
+
+
+def tableau_de_bord(debut, fin):
+    """Qui arrive, reste et part chaque jour de la période, avec les repas à servir.
+
+    Seuls les séjours confirmés sont comptés ; les autres sont renvoyés à part. Sur la période,
+    « restent » compte les séjours présents sans y arriver ni en partir.
+
+    :return: ``(jours, totaux, demandes)`` ; chaque jour est un dict ``jour``, ``arrivent``,
+        ``restent``, ``partent`` (listes de séjours) et ``repas``.
+    """
+    def presents(s, d):
+        return s.arrival_date <= d and (s.departure_date is None or d <= s.departure_date)
+
+    confirmes = list(
+        chevauchent(Sejours.objects.filter(confirmed=True), debut, fin)
+        .select_related('visitor', 'room__house').order_by('visitor__nom', 'visitor__prenom', 'id')
+    )
+    jours = []
+    d = debut
+    while d <= fin:
+        repas = [0, 0, 0]
+        for s in confirmes:
+            if presents(s, d):
+                repas = [r + n for r, n in zip(repas, repas_du_jour(s.arrival_date, s.departure_date, d))]
+        jours.append({
+            'jour': d,
+            'arrivent': [s for s in confirmes if s.arrival_date == d],
+            'restent': [s for s in confirmes if presents(s, d) and d not in (s.arrival_date, s.departure_date)],
+            'partent': [s for s in confirmes if s.departure_date == d],
+            'repas': dict(zip(('petit_dejeuner', 'midi', 'soir'), repas)),
+        })
+        d += timedelta(days=1)
+
+    totaux = {
+        'arrivent': sum(len(j['arrivent']) for j in jours),
+        'restent': sum(1 for s in confirmes
+                       if s.arrival_date < debut and (s.departure_date is None or s.departure_date > fin)),
+        'partent': sum(len(j['partent']) for j in jours),
+        **{k: sum(j['repas'][k] for j in jours) for k in ('petit_dejeuner', 'midi', 'soir')},
+    }
+    demandes = list(
+        chevauchent(Sejours.objects.filter(confirmed=False), debut, fin)
+        .select_related('visitor').order_by('arrival_date', 'visitor__nom', 'id')
+    )
+    return jours, totaux, demandes
+
+
 def presences_chart(jours):
     """Données et options du graphique empilé, au format du composant chart d'Unfold."""
     data = {

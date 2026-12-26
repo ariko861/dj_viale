@@ -22,7 +22,7 @@ from viale_manager.mailing import (
     send_changement_dates_reponse, send_demande_refusee, send_sejour_valide,
 )
 from viale_manager.models import Reservations, Sejours, Visitors
-from viale_manager.stats import presences, presences_chart
+from viale_manager.stats import chevauchent, presences, presences_chart
 from .site import viale_admin
 from .widgets import demandes_widget_context, reservations_widget_context
 
@@ -52,6 +52,44 @@ class PeriodeSejourFilter(admin.SimpleListFilter):
         return queryset
 
 
+class PresentsEntreFilter(admin.ListFilter):
+    """Séjours présents au moins un jour entre ``present_du`` et ``present_au`` (lien du tableau des présences)."""
+
+    title = 'Présents'
+    parametres = ('present_du', 'present_au')
+    parameter_name = 'present_du'   # lu par Unfold pour afficher le filtre
+
+    def __init__(self, request, params, model, model_admin):
+        super().__init__(request, params, model, model_admin)
+        self.dates = {}
+        for nom in self.parametres:
+            if nom in params:
+                valeur = params.pop(nom)[-1]
+                try:
+                    self.dates[nom] = date.fromisoformat(valeur)
+                except ValueError:
+                    pass
+                self.used_parameters[nom] = valeur
+
+    def has_output(self):
+        return len(self.dates) == 2
+
+    def expected_parameters(self):
+        return list(self.parametres)
+
+    def queryset(self, request, queryset):
+        if not self.has_output():
+            return queryset
+        return chevauchent(queryset, self.dates['present_du'], self.dates['present_au'])
+
+    def choices(self, changelist):
+        du, au = self.dates['present_du'], self.dates['present_au']
+        yield {'selected': False, 'query_string': changelist.get_query_string(remove=self.parametres),
+               'display': 'Tous'}
+        yield {'selected': True, 'query_string': changelist.get_query_string(),
+               'display': f"Du {du:%d/%m/%Y} au {au:%d/%m/%Y}" if du != au else f"Le {du:%d/%m/%Y}"}
+
+
 class ReservationSection(TemplateSection):
     template_name = 'viale_manager/admin/sections/reservation.html'
 
@@ -59,7 +97,7 @@ class ReservationSection(TemplateSection):
 class SejourAdmin(ModelAdmin):
     list_display = ['reservation_label', 'visitor', 'arrival_date', 'departure_date', 'nuitees', 'room', 'price', 'confirmed', 'total']
     list_display_links = ['visitor']
-    list_filter = [PeriodeSejourFilter, 'confirmed']
+    list_filter = [PeriodeSejourFilter, PresentsEntreFilter, 'confirmed']
     search_fields = ['visitor__nom', 'visitor__prenom', 'reservation__nom_groupe', 'reservation__contact_email']
     autocomplete_fields = ['room']
     list_select_related = ['visitor', 'room', 'reservation']
@@ -257,7 +295,8 @@ class SejourAdmin(ModelAdmin):
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        if 'periode' not in request.GET:
+        # Sans filtre de période, seuls les séjours non terminés sont listés.
+        if not {'periode', 'present_du'} & request.GET.keys():
             qs = qs.actifs()
         return qs
 
