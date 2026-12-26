@@ -60,12 +60,7 @@ class ReservationFormView(View):
         messages = Messages.objects.order_by('id')
 
         if not reservation.authorize_edition or reservation.lien_expire:
-            return render(request, 'viale_manager/reservation_confirmed.html', {
-                'reservation': reservation,
-                'sejours': sejours,
-                'messages_confirmation': messages.filter(type=Messages.TypeMessage.CONFIRMATION),
-                'expire': reservation.lien_expire,
-            })
+            return self.render_recapitulatif(request, reservation, sejours)
 
         profiles = list(Profiles.objects.all().order_by('-is_default', 'name'))
         profile_par_prix = {}
@@ -118,6 +113,16 @@ class ReservationFormView(View):
             'accepte_contact_initial': sejours[0].visitor.accepte_contact if sejours else True,
         }
         return render(request, 'viale_manager/reservation_form.html', context)
+
+    def render_recapitulatif(self, request, reservation, sejours):
+        """Page affichée une fois la réservation confirmée (ou le lien inactif)."""
+        return render(request, 'viale_manager/reservation_confirmed.html', {
+            'reservation': reservation,
+            'sejours': sejours,
+            'messages_confirmation': Messages.objects.filter(type=Messages.TypeMessage.CONFIRMATION).order_by('id'),
+            'expire': reservation.lien_expire,
+            'apercu': self.apercu,
+        })
 
     def post(self, request, token):
         reservation = self.get_reservation(token)
@@ -230,7 +235,17 @@ class ReservationFormView(View):
         if errors:
             return JsonResponse({'ok': False, 'errors': errors}, status=400)
         if self.apercu:
-            return JsonResponse({'ok': True})
+            # Récapitulatif construit sans rien enregistrer, renvoyé à la page qui l'affiche.
+            reservation.contact_email, reservation.contact_phone = contact_email, contact_phone
+            reservation.remarques_visiteur, reservation.confirmed_at = remarques, timezone.now()
+            sejours = [
+                Sejours(visitor=Visitors(nom=c['nom'], prenom=c['prenom'], email=c['email'] or None,
+                                         phone=c['phone'] or None),
+                        arrival_date=c['arrival'], departure_date=c['departure'], price=c['profile'].price)
+                for c in cleaned
+            ]
+            html = self.render_recapitulatif(request, reservation, sejours).content.decode()
+            return JsonResponse({'ok': True, 'html': html})
 
         # Seule la première personne (le contact) donne son accord ; les autres ne sont pas modifiées.
         accepte_contact = None

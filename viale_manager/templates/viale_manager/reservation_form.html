@@ -23,7 +23,7 @@
   {% if apercu %}
   <p class="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
     <strong>Aperçu</strong> réservé aux administrateurs : rien n'est enregistré ni envoyé.
-    L'envoi vérifie les champs puis recharge le formulaire.
+    L'envoi vérifie les champs puis montre la page finale.
   </p>
   {% endif %}
   <h1 class="text-2xl font-semibold mb-1">Formulaire de réservation</h1>
@@ -348,6 +348,7 @@ function reservationWizard() {
           body: JSON.stringify(body),
         });
         const data = await resp.json();
+        if (data.html) { document.open(); document.write(data.html); document.close(); return; }  // aperçu
         if (data.ok) { window.location.reload(); return; }
         this.errors = data.errors || {};
         if (this.errors.__all__) this.globalError = this.errors.__all__;

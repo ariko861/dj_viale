@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from core.models import User
 from viale_manager.forms import ReservationLinkForm
-from viale_manager.models import ContactsCroises, Profiles, Reservations, Sejours, VisitorContacts, Visitors
+from viale_manager.models import ContactsCroises, Messages, Profiles, Reservations, Sejours, VisitorContacts, Visitors
 
 
 def _reservation(**kwargs):
@@ -77,8 +77,11 @@ class ReservationFormTests(TestCase):
         self.client.force_login(User.objects.create_superuser(username='admin', email='a@example.com', password='x'))
         self.assertContains(self.client.get(url), 'Aperçu')
         self.assertContains(self.client.get(url, {'groupe': ''}), 'isGroupe: true')
+        Messages.objects.create(type=Messages.TypeMessage.CONFIRMATION, title='Merci', message='<p>À bientôt</p>')
         resp = self.client.post(url, json.dumps(self.payload()), content_type='application/json')
-        self.assertEqual(resp.json(), {'ok': True})
+        html = resp.json()['html']
+        for texte in ('Réservation confirmée', 'Jean Dupont', 'contact@example.com', 'À bientôt', 'Aperçu'):
+            self.assertIn(texte, html)
         resp = self.client.post(url, json.dumps(self.payload(contactPhone='')), content_type='application/json')
         self.assertIn('contactPhone', resp.json()['errors'])
         self.assertFalse(Reservations.objects.exists() or Sejours.objects.exists() or Visitors.objects.exists())
