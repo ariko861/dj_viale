@@ -5,7 +5,7 @@ Seules changent la sélection des comptes (emails de visiteurs, cf.
 le compte et le lie à une fiche (cf. :class:`~viale_manager.forms.ActivationForm`).
 """
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 from constance import config
 from django.contrib import messages
@@ -276,5 +276,41 @@ def contacter(request, pk, visitor_pk):
                 return redirect('compte_sejour', pk=sejour.pk)
     return render(request, 'viale_manager/compte/contacter.html', {
         'sejour': sejour, 'nom': nom, 'message': message, 'erreur': erreur,
+        'conservation': config.VIALE_CONTACT_CROISES_CONSERVATION_JOURS,
+    })
+
+
+@login_required(login_url=reverse_lazy('compte_connexion'))
+def contacter_apercu(request):
+    """Test de l'email entre visiteurs, pour un superuser : il se l'envoie à lui-même.
+
+    Même formulaire et même email que :func:`contacter`, avec un visiteur et un séjour fictifs.
+    Rien n'est enregistré : le test peut être refait, même si ``VIALE_CONTACT_CROISES`` est désactivé.
+    """
+    user = request.user
+    if not user.is_superuser:
+        raise Http404
+    moi = Visitors(prenom=user.first_name or user.username, nom=user.last_name, email=user.email)
+    message = request.POST.get('message', '').strip()
+    erreur = None
+    if not user.email:
+        erreur = "Votre compte n'a pas d'adresse email."
+    elif request.method == 'POST':
+        if not message:
+            erreur = 'Écrivez un message.'
+        else:
+            depart = date.today() - timedelta(days=30)
+            sejour = Sejours(visitor=moi, arrival_date=depart - timedelta(days=5), departure_date=depart)
+            try:
+                send_contact_croise(
+                    ContactsCroises(expediteur=moi, destinataire=moi, sejour=sejour, message=message), _nom_court(moi))
+            except Exception:
+                logger.exception("Échec de l'envoi du test de message entre visiteurs")
+                erreur = "Le message n'a pas pu être envoyé : réessayez plus tard."
+            else:
+                messages.success(request, f'Email de test envoyé à {user.email}.')
+                return redirect('compte_contacter_apercu')
+    return render(request, 'viale_manager/compte/contacter.html', {
+        'apercu': True, 'nom': _nom_court(moi), 'message': message, 'erreur': erreur,
         'conservation': config.VIALE_CONTACT_CROISES_CONSERVATION_JOURS,
     })

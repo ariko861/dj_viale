@@ -30,4 +30,7 @@
   <h3 class="font-medium mt-6 mb-2">Séjours passés</h3>
   {% include "viale_manager/compte/_sejours.html" with sejours=passes vide="Aucun séjour passé." %}
 {% endif %}
+{% if user.is_superuser %}
+<p class="mt-6 text-sm"><a href="{% url 'compte_contacter_apercu' %}" class="lien">Tester l'email entre visiteurs</a> (administrateurs)</p>
+{% endif %}
 {% endblock %}

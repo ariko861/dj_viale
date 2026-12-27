@@ -19,6 +19,7 @@ urlpatterns = [
     path('compte/', compte.mon_compte, name='compte'),
     path('compte/reserver/', compte.reserver, name='compte_reserver'),
     path('compte/contact/', compte.accepte_contact, name='compte_accepte_contact'),
+    path('compte/contact/apercu/', compte.contacter_apercu, name='compte_contacter_apercu'),
     path('compte/sejours/<int:pk>/', compte.sejour_passe, name='compte_sejour'),
     path('compte/sejours/<int:pk>/contacter/<int:visitor_pk>/', compte.contacter, name='compte_contacter'),
     path('compte/sejours/<int:pk>/dates/', compte.changer_dates, name='compte_changer_dates'),

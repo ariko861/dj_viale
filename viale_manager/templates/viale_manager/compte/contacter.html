@@ -2,6 +2,12 @@
 {% block title %}Écrire à {{ nom }}{% endblock %}
 {% block heading %}Écrire à {{ nom }}{% endblock %}
 {% block content %}
+{% if apercu %}
+<p class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 mb-4 text-sm">
+  <strong>Aperçu</strong> réservé aux administrateurs : l'email part à votre propre adresse ({{ user.email|default:"aucune" }}),
+  avec un séjour fictif. Rien n'est enregistré, vous pouvez recommencer.
+</p>
+{% endif %}
 <p class="text-sm text-gray-600 mb-4">
   Votre message est transmis par email à {{ nom }}, sans que vous voyiez son adresse.
   Votre adresse email est jointe pour que {{ nom }} puisse vous répondre directement.
@@ -22,7 +28,7 @@
   </label>
   <div class="flex items-center gap-4">
     <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Envoyer</button>
-    <a href="{% url 'compte_sejour' sejour.pk %}" class="lien text-sm">Retour au séjour</a>
+    {% if apercu %}<a href="{% url 'compte' %}" class="lien text-sm">Retour à mon compte</a>{% else %}<a href="{% url 'compte_sejour' sejour.pk %}" class="lien text-sm">Retour au séjour</a>{% endif %}
   </div>
 </form>
 {% endblock %}

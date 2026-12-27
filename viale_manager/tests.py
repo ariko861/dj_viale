@@ -2115,6 +2115,28 @@ class ContactCroiseTests(TestCase):
             self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
             self.assertEqual(self.client.get(self.url).status_code, 404)
 
+    def test_apercu_envoye_au_superuser_lui_meme_sans_rien_enregistrer(self):
+        url = reverse('compte_contacter_apercu')
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotContains(self.client.get(reverse('compte')), url)
+        admin = User.objects.create_superuser(username='admin', email='a@example.com', password='x',
+                                              first_name='Alice', last_name='Durand')
+        self.client.force_login(admin)
+        self.assertContains(self.client.get(reverse('compte')), f'href="{url}"')
+        self.assertContains(self.client.get(url), 'Aperçu')
+        self.assertContains(self.client.post(url, {'message': ' '}), 'Écrivez un message')
+        with override_config(VIALE_CONTACT_CROISES=False):
+            for _ in range(2):
+                self.assertRedirects(self.client.post(url, {'message': 'Essai'}), url)
+        self.assertEqual([(m.to, m.reply_to) for m in mail.outbox], [(['a@example.com'], ['a@example.com'])] * 2)
+        self.assertIn('Alice D.', mail.outbox[0].subject)
+        self.assertIn('Essai', mail.outbox[0].body)
+        self.assertFalse(ContactsCroises.objects.exists())
+        admin.email = ''
+        admin.save()
+        self.assertContains(self.client.post(url, {'message': 'Essai'}), 'pas d&#x27;adresse email')
+        self.assertEqual(len(mail.outbox), 2)
+
 
 class CalendrierTests(TestCase):
 
