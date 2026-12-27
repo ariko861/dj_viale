@@ -2115,3 +2115,31 @@ class ContactCroiseTests(TestCase):
             self.assertNotContains(self.client.get(self.page), f'href="{self.url}"')
             self.assertEqual(self.client.get(self.url).status_code, 404)
 
+
+class CalendrierTests(TestCase):
+
+    def test_tri_par_nom_reservations_groupees(self):
+        self.client.force_login(User.objects.create_superuser(username='admin', email='a@example.com', password='x'))
+        debut = date.today()
+        famille = _reservation()
+        # (réservation, nom, prénom, jours avant l'arrivée) : ni les ids ni les arrivées ne suivent l'ordre attendu.
+        for reservation, nom, prenom, jours in [
+            (_reservation(), 'Zola', 'Emile', 0),
+            (famille, 'Petit', 'Luc', 0),
+            (_reservation(), 'Evrard', 'Paul', 1),
+            (_reservation(), 'dupont', 'Zoé', 1),
+            (famille, 'Élie', 'Anne', 2),
+            (_reservation(), 'Dupont', 'Jean', 2),
+        ]:
+            visiteur = Visitors.objects.create(nom=nom, prenom=prenom, confirmed=True)
+            Sejours.objects.create(reservation=reservation, visitor=visiteur, confirmed=True,
+                                   arrival_date=debut + timedelta(days=jours),
+                                   departure_date=debut + timedelta(days=5))
+        ressources = self.client.get(
+            reverse('viale_manager:viale_manager_calendrier_resources'),
+            {'start': debut.isoformat(), 'end': (debut + timedelta(days=7)).isoformat()},
+        ).json()
+        self.assertEqual(
+            [r['title'] for r in sorted(ressources, key=lambda r: r['ordre'])],
+            ['DUPONT Jean', 'DUPONT Zoé', 'ÉLIE Anne', 'PETIT Luc', 'EVRARD Paul', 'ZOLA Emile'],
+        )

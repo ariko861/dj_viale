@@ -75,6 +75,8 @@ document.addEventListener('DOMContentLoaded', function () {
     resources: '/accueil/calendrier/resources/',
     events: '/accueil/calendrier/events/',
     refetchResourcesOnNavigate: true,
+    // Sans ce réglage, FullCalendar trie par identifiant et ignore l'ordre du serveur.
+    resourceOrder: 'ordre',
 
     // Au premier rendu, FullCalendar appelle resources sans dates.
     // datesSet est déclenché une fois la vue initialisée avec la vraie plage.
