@@ -274,7 +274,8 @@ def send_contact_croise(contact, nom_expediteur):
     _send_html(
         f'Message de {nom_expediteur}',
         'viale_manager/mail/contact_croise.html',
-        {'contact': contact, 'nom_expediteur': nom_expediteur},
+        {'contact': contact, 'nom_expediteur': nom_expediteur,
+         'compte_url': settings.SITE_URL + reverse('compte')},
         to=[email_de(contact.destinataire)],
         reply_to=email_de(contact.expediteur),
         silent=False,

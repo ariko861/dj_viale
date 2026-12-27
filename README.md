@@ -52,7 +52,7 @@ L'interface d'administration est accessible sur `http://localhost:8000/admin/`.
 podman compose up -d --build
 ```
 
-Les variables d'environnement sont lues depuis le fichier `.env`. Les variables obligatoires sont `SECRET_KEY`, `POSTGRES_PASSWORD` et `DJANGO_ALLOWED_HOSTS` (nom de domaine de production).
+Les variables d'environnement sont lues depuis le fichier `.env`. Les variables obligatoires sont `SECRET_KEY`, `POSTGRES_PASSWORD`, `DJANGO_ALLOWED_HOSTS` (nom de domaine de production) et `SITE_URL` (adresse publique, pour les liens dans les emails).
 
 Le dossier `media/` (fichiers uploadés) est persisté dans un volume nommé.
 

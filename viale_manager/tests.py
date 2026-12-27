@@ -1999,7 +1999,8 @@ class ContactCroiseTests(TestCase):
             formulaire = self.client.get(self.url)
         self.assertContains(formulaire, 'une copie de votre message')
         self.assertContains(formulaire, 'effacé après 90 jours')
-        reponse = self.client.post(self.url, {'message': 'Bonjour Anne,\non se revoit ?'})
+        with override_settings(SITE_URL='https://viale.example.be'):
+            reponse = self.client.post(self.url, {'message': 'Bonjour Anne,\non se revoit ?'})
         self.assertRedirects(reponse, self.page)
         [envoye] = mail.outbox
         self.assertEqual(envoye.to, ['anne@example.com'])
@@ -2007,6 +2008,7 @@ class ContactCroiseTests(TestCase):
         self.assertIn('Jean D.', envoye.subject)
         self.assertIn('on se revoit ?', envoye.body)
         self.assertNotIn('Dupont', envoye.body)
+        self.assertIn(f"https://viale.example.be{reverse('compte')}", envoye.body)
         contact = ContactsCroises.objects.get()
         self.assertEqual((contact.expediteur, contact.destinataire, contact.sejour), (self.jean, self.anne, self.sejour))
         self.assertEqual(contact.message, 'Bonjour Anne,\non se revoit ?')
